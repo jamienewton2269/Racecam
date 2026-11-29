@@ -1,12 +1,15 @@
 package org.sailinguk.racecam.security;
 
-import java.security.KeyStore;
-import java.security.PrivateKey;
 import java.security.PublicKey;
-import java.security.cert.Certificate;
 import java.security.cert.X509Certificate;
 import java.time.Instant;
 import java.util.Arrays;
+import java.security.cert.CertPath;
+import java.security.cert.CertificateFactory;
+import java.security.cert.PKIXParameters;
+import java.security.cert.CertPathValidator;
+import java.security.cert.TrustAnchor;
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.Set;
 
@@ -44,28 +47,26 @@ public final class IssuedCertificateValidator {
         if (eku == null || !eku.contains("1.3.6.1.5.5.7.3.2"))
             throw new SecurityException("Missing TLS clientAuth EKU");
         java.util.Date checkedAt = java.util.Date.from(now);
-        Set<X509Certificate> anchors = new HashSet<>(trustedClubAnchors);
-        for (int i = 0; i < orderedChain.length; i++) {
-            X509Certificate certificate = orderedChain[i];
-            certificate.checkValidity(checkedAt);
-            if (i > 0 && certificate.getBasicConstraints() < 0)
-                throw new SecurityException("Non-CA certificate in issuing chain");
-            if (i + 1 < orderedChain.length)
-                certificate.verify(orderedChain[i + 1].getPublicKey());
+        // PKIX validates the full path, including CA constraints, key usage,
+        // path-length constraints, critical extensions and trust anchoring.
+        // Revocation is checked separately against JCM's authoritative state;
+        // this local validation must never be described as revocation enforcement.
+        Set<TrustAnchor> anchors = new HashSet<>();
+        for (X509Certificate anchor : trustedClubAnchors) {
+            anchor.checkValidity(checkedAt);
+            if (anchor.getBasicConstraints() < 0)
+                throw new SecurityException("Untrusted non-CA root");
+            anchors.add(new TrustAnchor(anchor, null));
         }
-        X509Certificate last = orderedChain[orderedChain.length - 1];
-        boolean anchored = false;
-        for (X509Certificate anchor : anchors) {
-            if (anchor.equals(last)) { anchored = true; break; }
-            try {
-                last.verify(anchor.getPublicKey());
-                if (last.getIssuerX500Principal().equals(anchor.getSubjectX500Principal())) {
-                    anchor.checkValidity(checkedAt);
-                    anchored = true; break;
-                }
-            } catch (Exception ignored) {}
-        }
-        if (!anchored) throw new SecurityException("Certificate chain not anchored to trusted club CA");
+        ArrayList<X509Certificate> pathCertificates = new ArrayList<>(Arrays.asList(orderedChain));
+        if (trustedClubAnchors.contains(pathCertificates.get(pathCertificates.size() - 1)))
+            pathCertificates.remove(pathCertificates.size() - 1);
+        CertPath path = CertificateFactory.getInstance("X.509")
+            .generateCertPath(pathCertificates);
+        PKIXParameters parameters = new PKIXParameters(anchors);
+        parameters.setDate(checkedAt);
+        parameters.setRevocationEnabled(false);
+        CertPathValidator.getInstance("PKIX").validate(path, parameters);
         // Server-side JCM and RDM MUST independently enforce subject/SAN identity,
         // club policy, issuance ledger and revocation. Those bindings are not
         // established merely by a valid X.509 signature.
