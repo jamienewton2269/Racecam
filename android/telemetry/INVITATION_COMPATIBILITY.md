@@ -53,3 +53,11 @@ Updated smoke APK installed and launched on Galaxy A71 Android 13. Logcat at 15:
 ## PKCS#10 CSR physical test — 2026-11-29 17:44
 
 DeviceCsr generates DER PKCS#10 with EC P-256 public key and SHA256withECDSA signature from Android Keystore. Subject CN=RaceCam enrollment is a placeholder, not an authorized identity; issuer must derive identity from its enrollment ledger. A71 logcat confirms 10/10 checks, including CSR public key match and signature verification, hardware-backed true. No enrollment request sent and no CA-issued certificate or TLS session tested. Existing telemetry/video APKs unchanged.
+
+## JCM architectural integration — 2026-11-29
+
+The canonical suite-wide certificate service is [JNS Certificate Manager](https://github.com/jamienewton2269/JNS-Certificate-Manager). Review the complete [RaceCam JCM contract](JCM_INTEGRATION.md) and the manager-side [JCM integration contract](https://github.com/jamienewton2269/RaceDay-Manager/blob/feature/jcm-integration/docs/JCM_INTEGRATION.md) before altering client enrollment or trust behavior.
+
+A new `IssuedCertificateValidator` module uses platform PKIX validation for authenticated club trust anchors, device public-key matching and clientAuth EKU. Compiled on SAGE against Android SDK 35; no issuance/renewal API is yet implemented in the current JCM main branch. These are **source compilation results**, not proof of certificate enrollment or successful MQTT mTLS.
+
+The existing A71-tested hardware-backed P-256 key and signed CSR remain unchanged. JCM owns step-ca and lifecycle; RaceDay Manager owns assignment authorization. Do not add direct step-ca calls, offline signer logic, password MQTT, or a second CA implementation within RaceCam.
