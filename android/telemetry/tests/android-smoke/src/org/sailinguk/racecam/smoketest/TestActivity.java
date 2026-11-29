@@ -53,6 +53,14 @@ public final class TestActivity extends Activity {
             signer.initVerify(first);
             signer.update(challenge);
             check("Keystore proof of possession", signer.verify(signature));
+            byte[] csr = org.sailinguk.racecam.security.DeviceCsr.generate(identity);
+            org.bouncycastle.asn1.pkcs.CertificationRequest request =
+                org.bouncycastle.asn1.pkcs.CertificationRequest.getInstance(csr);
+            check("CSR public key matches identity", java.util.Arrays.equals(first.getEncoded(),
+                request.getCertificationRequestInfo().getSubjectPublicKeyInfo().getEncoded("DER")));
+            signer.initVerify(first);
+            signer.update(request.getCertificationRequestInfo().getEncoded("DER"));
+            check("CSR signature valid", signer.verify(request.getSignature().getBytes()));
             results.append("INFO hardware-backed: ").append(identity.isHardwareBacked()).append("\n");
         } catch (Exception e) {
             results.append("FAIL identity: ").append(e.getClass().getSimpleName()).append("\n");
