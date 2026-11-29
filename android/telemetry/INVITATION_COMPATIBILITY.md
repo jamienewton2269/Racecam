@@ -45,3 +45,7 @@ PASS unsupported purpose rejected
 The signature fixture was produced with Python `cryptography`, canonical payload sorted with `ensure_ascii=False`, and includes the Unicode yacht identifier `yacht-\u00e9`. Its public key is **test-only** and must never be used as a trusted production issuer. The fixture is not a genuine club signing key.
 
 This validates the **verification primitive** only. No QR scanning, production trust establishment, issuance ledger, Android Keystore enrollment, TLS client certificate, MQTT broker commissioning or background GPS was tested. Integration awaits the published manager-side extended provisioning schema and certificate enrollment API. Do not change or publish the existing telemetry/video APKs solely for this test.
+
+## Android Keystore physical test — 2026-11-29
+
+Updated smoke APK installed and launched on Galaxy A71 Android 13. Logcat at 15:42:50 reported all five invitation checks passed, plus persistent device identity, non-exportable private key and ECDSA proof of possession. Hardware-backed: true. Persistence check covers repeated ensure() calls, not yet a cross-reboot comparison. No production identity, CSR, certificate enrollment or MQTT connection tested.
