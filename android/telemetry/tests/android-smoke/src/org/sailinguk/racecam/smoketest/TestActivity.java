@@ -38,6 +38,25 @@ public final class TestActivity extends Activity {
         } catch (Exception e) {
             results.append("FAIL exception: ").append(e.getClass().getSimpleName()).append(" ").append(e.getMessage()).append("\n");
         }
+        try {
+            org.sailinguk.racecam.security.DeviceIdentity identity =
+                new org.sailinguk.racecam.security.DeviceIdentity("smoke-test");
+            java.security.PublicKey first = identity.ensure();
+            java.security.PublicKey second = identity.ensure();
+            check("persistent device identity", java.util.Arrays.equals(first.getEncoded(), second.getEncoded()));
+            check("non-exportable private key", identity.signingKey().getEncoded() == null);
+            java.security.Signature signer = java.security.Signature.getInstance("SHA256withECDSA");
+            signer.initSign(identity.signingKey());
+            byte[] challenge = "RaceCam identity smoke test".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+            signer.update(challenge);
+            byte[] signature = signer.sign();
+            signer.initVerify(first);
+            signer.update(challenge);
+            check("Keystore proof of possession", signer.verify(signature));
+            results.append("INFO hardware-backed: ").append(identity.isHardwareBacked()).append("\n");
+        } catch (Exception e) {
+            results.append("FAIL identity: ").append(e.getClass().getSimpleName()).append("\n");
+        }
         String report = results.toString();
         Log.i("RaceInviteTest", report.replace("\n", " | "));
         TextView view = new TextView(this);
