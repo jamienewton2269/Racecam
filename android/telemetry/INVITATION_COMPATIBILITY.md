@@ -49,3 +49,7 @@ This validates the **verification primitive** only. No QR scanning, production t
 ## Android Keystore physical test — 2026-11-29
 
 Updated smoke APK installed and launched on Galaxy A71 Android 13. Logcat at 15:42:50 reported all five invitation checks passed, plus persistent device identity, non-exportable private key and ECDSA proof of possession. Hardware-backed: true. Persistence check covers repeated ensure() calls, not yet a cross-reboot comparison. No production identity, CSR, certificate enrollment or MQTT connection tested.
+
+## PKCS#10 CSR physical test — 2026-11-29 17:44
+
+DeviceCsr generates DER PKCS#10 with EC P-256 public key and SHA256withECDSA signature from Android Keystore. Subject CN=RaceCam enrollment is a placeholder, not an authorized identity; issuer must derive identity from its enrollment ledger. A71 logcat confirms 10/10 checks, including CSR public key match and signature verification, hardware-backed true. No enrollment request sent and no CA-issued certificate or TLS session tested. Existing telemetry/video APKs unchanged.
