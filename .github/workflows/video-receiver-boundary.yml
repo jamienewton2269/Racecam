@@ -6,6 +6,11 @@ on:
     paths:
       - 'racecam-receiver/install-loopback.sh'
       - 'racecam-receiver/test_video_only_installer.py'
+      - 'racecam-receiver/session_credentials.py'
+      - 'racecam-receiver/video_authorization.py'
+      - 'racecam-receiver/mtls_endpoint.py'
+      - 'racecam-receiver/test_session_credentials.py'
+      - 'racecam-receiver/test_video_authorization.py'
       - '.github/workflows/video-receiver-boundary.yml'
   workflow_dispatch:
 permissions:
@@ -20,3 +25,10 @@ jobs:
         run: python3 -m unittest discover -s racecam-receiver -p 'test_video_only_installer.py' -v
       - name: Check installer syntax
         run: sh -n racecam-receiver/install-loopback.sh
+
+      - name: Test temporary grants
+        run: python3 -m unittest discover -s racecam-receiver -p 'test_session_credentials.py' -v
+      - name: Test video authorization
+        run: python3 -m unittest discover -s racecam-receiver -p 'test_video_authorization.py' -v
+      - name: Compile TLS endpoint
+        run: python3 -m py_compile racecam-receiver/mtls_endpoint.py
