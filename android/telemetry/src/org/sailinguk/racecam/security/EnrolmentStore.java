@@ -25,6 +25,11 @@ public final class EnrolmentStore {
     public EnrolmentStore(Context context) {
         file=new AtomicFile(new File(context.getNoBackupFilesDir(),"pending-enrolment.v1"));
     }
+    private boolean hasArtifacts() {
+        File base=file.getBaseFile();
+        return base.exists() || new File(base.getPath()+".bak").exists()
+            || new File(base.getPath()+".new").exists();
+    }
     private SecretKey key(boolean create) throws Exception {
         KeyStore ks=KeyStore.getInstance("AndroidKeyStore"); ks.load(null);
         if (!ks.containsAlias(ALIAS)) {
@@ -39,8 +44,12 @@ public final class EnrolmentStore {
     }
     public String load() throws Exception {
         synchronized(EnrolmentStore.class) {
-            if (!file.exists()) return null;
-            byte[] data=file.readFully();
+            byte[] data;
+            try { data=file.readFully(); }
+            catch(java.io.FileNotFoundException e) {
+                if (hasArtifacts()) throw e;
+                return null;
+            }
             if(data.length<29 || data.length>MAX+29 || data[0]!=1)
                 throw new SecurityException("Invalid pending enrolment storage");
             Cipher c=Cipher.getInstance("AES/GCM/NoPadding");
@@ -75,7 +84,7 @@ public final class EnrolmentStore {
         synchronized(EnrolmentStore.class) {
             if(expected==null || !expected.equals(load())) throw new SecurityException("Pending request mismatch");
             file.delete();
-            if(file.exists()) throw new java.io.IOException("Pending request not removed");
+            if(hasArtifacts()) throw new java.io.IOException("Pending request not removed");
         }
     }
 }
