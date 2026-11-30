@@ -61,6 +61,39 @@ public final class TestActivity extends Activity {
             signer.initVerify(first);
             signer.update(request.getCertificationRequestInfo().getEncoded("DER"));
             check("CSR signature valid", signer.verify(request.getSignature().getBytes()));
+            byte[] seed = new byte[32]; // deterministic test-only key, never trusted in production
+            org.bouncycastle.crypto.params.Ed25519PrivateKeyParameters testKey =
+                new org.bouncycastle.crypto.params.Ed25519PrivateKeyParameters(seed,0);
+            JSONObject p = new JSONObject().put("schema_version",1).put("purpose","certificate-enrolment")
+                .put("audience","test-jcm").put("club_id","BSC").put("issuer_key_id","test")
+                .put("invitation_id","test-001").put("device_id","test-a71")
+                .put("issued_utc","2026-11-28T11:55:00Z").put("expires_utc","2026-11-28T12:15:00Z");
+            // Independent explicit sorted fixture, not the verifier's canonicalizer.
+            String canonicalJcm = "{\"audience\":\"test-jcm\",\"club_id\":\"BSC\",\"device_id\":\"test-a71\",\"expires_utc\":\"2026-11-28T12:15:00Z\",\"invitation_id\":\"test-001\",\"issued_utc\":\"2026-11-28T11:55:00Z\",\"issuer_key_id\":\"test\",\"purpose\":\"certificate-enrolment\",\"schema_version\":1}";
+            byte[] message=canonicalJcm.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+            org.bouncycastle.crypto.signers.Ed25519Signer ed=new org.bouncycastle.crypto.signers.Ed25519Signer();
+            ed.init(true,testKey); ed.update(message,0,message.length);
+            String raw=new JSONObject().put("payload",p).put("algorithm","Ed25519")
+                .put("signature",Base64.getUrlEncoder().withoutPadding().encodeToString(ed.generateSignature())).toString();
+            org.sailinguk.racecam.security.JcmInvitationVerifier.TrustedKeys keys =
+                (club,issuer)->"BSC".equals(club)&&"test".equals(issuer)?testKey.generatePublicKey().getEncoded():null;
+            org.sailinguk.racecam.security.JcmInvitationVerifier.Verified jcm =
+                org.sailinguk.racecam.security.JcmInvitationVerifier.verify(raw,keys,"BSC","test-a71","test-jcm",NOW);
+            check("JCM signed invitation accepted",jcm!=null);
+            JSONObject body=new JSONObject(org.sailinguk.racecam.security.JcmEnrolmentRequest.create(jcm,csr));
+            check("JCM request fields",body.length()==3 && raw.equals(body.getString("invitation"))
+                && body.getString("csr_pem").startsWith("-----BEGIN CERTIFICATE REQUEST-----"));
+            check("JCM pairing fingerprint",org.sailinguk.racecam.security.JcmPairing.fingerprint(identity).matches("[0-9a-f]{64}"));
+            for(String bad:new String[]{raw.replace("test-a71","wrong"),raw.replace("test-jcm","wrong"),raw.replace("certificate-enrolment","race-configuration-only"),raw.replace("\"schema_version\":1","\"schema_version\":1,\"schema_version\":1"),raw.replace("\"schema_version\":1","\"schema_version\":\"1\""),raw+" {}"}) {
+                boolean rejected=false;
+                try {org.sailinguk.racecam.security.JcmInvitationVerifier.verify(bad,keys,"BSC","test-a71","test-jcm",NOW);}
+                catch(Exception expected){rejected=true;}
+                check("JCM malformed or altered invitation rejected",rejected);
+            }
+            boolean expired=false;
+            try {org.sailinguk.racecam.security.JcmInvitationVerifier.verify(raw,keys,"BSC","test-a71","test-jcm",NOW.plusSeconds(3600));}
+            catch(Exception expected){expired=true;}
+            check("JCM expired invitation rejected",expired);
             results.append("INFO hardware-backed: ").append(identity.isHardwareBacked()).append("\n");
         } catch (Exception e) {
             results.append("FAIL identity: ").append(e.getClass().getSimpleName()).append("\n");
