@@ -7,7 +7,7 @@ if not exist bcprov-jdk18on-1.87.jar (echo Missing verified Bouncy Castle 1.87 d
 if not exist build mkdir build
 "%BT%\aapt.exe" package -f -M AndroidManifest.xml -I "%SDK%\platforms\android-35\android.jar" -F build\unsigned.apk
 if errorlevel 1 exit /b 1
-"%JAVA_HOME%\bin\javac.exe" -source 8 -target 8 -cp "%SDK%\platforms\android-35\android.jar;bcprov-jdk18on-1.87.jar" -d build src\org\sailinguk\racecam\security\InvitationVerifier.java src\org\sailinguk\racecam\security\DeviceIdentity.java src\org\sailinguk\racecam\security\DeviceCsr.java src\org\sailinguk\racecam\security\IssuedCertificateValidator.java src\org\sailinguk\racecam\smoketest\TestActivity.java
+"%JAVA_HOME%\bin\javac.exe" -source 8 -target 8 -cp "%SDK%\platforms\android-35\android.jar;bcprov-jdk18on-1.87.jar" -d build src\org\sailinguk\racecam\security\InvitationVerifier.java src\org\sailinguk\racecam\security\DeviceIdentity.java src\org\sailinguk\racecam\security\DeviceCsr.java src\org\sailinguk\racecam\security\IssuedCertificateValidator.java src\org\sailinguk\racecam\security\JcmPairing.java src\org\sailinguk\racecam\security\JcmInvitationVerifier.java src\org\sailinguk\racecam\security\JcmEnrolmentRequest.java src\org\sailinguk\racecam\smoketest\TestActivity.java
 if errorlevel 1 exit /b 1
 call "%BT%\d8.bat" --lib "%SDK%\platforms\android-35\android.jar" --output build build\org\sailinguk\racecam\security\*.class build\org\sailinguk\racecam\smoketest\*.class bcprov-jdk18on-1.87.jar
 if errorlevel 1 exit /b 1
