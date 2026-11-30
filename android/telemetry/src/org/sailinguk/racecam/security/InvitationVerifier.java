@@ -67,7 +67,7 @@ public final class InvitationVerifier {
         return payload;
     }
 
-    private static byte[] signatureBytes(String input) {
+    static byte[] signatureBytes(String input) {
         if (!input.matches("[A-Za-z0-9_-]{86}"))
             throw new SecurityException("Invalid unpadded URL-safe signature");
         byte[] bytes = Base64.getUrlDecoder().decode(input + "==");
@@ -78,7 +78,7 @@ public final class InvitationVerifier {
     }
 
     /** Python json.dumps(sort_keys=True,separators=(',', ':'),ensure_ascii=False), v1 scalar types. */
-    private static String canonical(JSONObject payload) throws Exception {
+    static String canonical(JSONObject payload) throws Exception {
         TreeMap<String,Object> sorted = new TreeMap<>();
         Iterator<String> it = payload.keys();
         while (it.hasNext()) {
