@@ -9,7 +9,9 @@ import java.util.UUID;
  */
 public final class JcmEnrolmentRequest {
     private JcmEnrolmentRequest() {}
-    public static String create(String verifiedInvitation, byte[] csrDer) throws Exception {
+    public static String create(JcmInvitationVerifier.Verified invitation, byte[] csrDer) throws Exception {
+        if (invitation == null) throw new SecurityException("Verified invitation required");
+        String verifiedInvitation = invitation.raw();
         if (verifiedInvitation == null || verifiedInvitation.trim().isEmpty()
                 || verifiedInvitation.length() > 65536)
             throw new IllegalArgumentException("Invalid invitation");
