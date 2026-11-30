@@ -98,6 +98,27 @@ public final class TestActivity extends Activity {
         } catch (Exception e) {
             results.append("FAIL identity: ").append(e.getClass().getSimpleName()).append("\n");
         }
+        try {
+            org.sailinguk.racecam.security.EnrolmentStore store =
+                new org.sailinguk.racecam.security.EnrolmentStore(this);
+            String expected = "{\"request_id\":\"smoke-storage-only\",\"csr_pem\":\"test-fixture\"}";
+            String existing = store.load();
+            check("storage previous launch recovery", existing == null || expected.equals(existing));
+            store.save(expected);
+            check("storage exact request recovery", expected.equals(new org.sailinguk.racecam.security.EnrolmentStore(this).load()));
+            store.save(expected);
+            check("storage idempotent save", expected.equals(store.load()));
+            boolean conflict=false;
+            try {store.save("different");} catch(SecurityException e){conflict=true;}
+            check("storage conflicting request rejected",conflict && expected.equals(store.load()));
+            boolean wrongClear=false;
+            try {store.clear("different");} catch(SecurityException e){wrongClear=true;}
+            check("storage mismatched clear rejected",wrongClear && expected.equals(store.load()));
+            byte[] bytes=new android.util.AtomicFile(new java.io.File(getNoBackupFilesDir(),"pending-enrolment.v1")).readFully();
+            check("storage plaintext absent",!new String(bytes,java.nio.charset.StandardCharsets.UTF_8).contains("smoke-storage-only"));
+            // Leave test-only request in place for process restart recovery.
+            results.append("INFO storage preexisting: ").append(existing!=null).append("\n");
+        } catch(Exception e){results.append("FAIL storage: ").append(e.getClass().getSimpleName()).append("\n");}
         String report = results.toString();
         Log.i("RaceInviteTest", report.replace("\n", " | "));
         TextView view = new TextView(this);
