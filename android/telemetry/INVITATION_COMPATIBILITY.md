@@ -61,3 +61,7 @@ The canonical suite-wide certificate service is [JNS Certificate Manager](https:
 A new `IssuedCertificateValidator` module uses platform PKIX validation for authenticated club trust anchors, device public-key matching and clientAuth EKU. Compiled on SAGE against Android SDK 35; no issuance/renewal API is yet implemented in the current JCM main branch. These are **source compilation results**, not proof of certificate enrollment or successful MQTT mTLS.
 
 The existing A71-tested hardware-backed P-256 key and signed CSR remain unchanged. JCM owns step-ca and lifecycle; RaceDay Manager owns assignment authorization. Do not add direct step-ca calls, offline signer logic, password MQTT, or a second CA implementation within RaceCam.
+
+## JCM client regression — 2026-11-30 19:40 UTC
+
+Rechecked JCM main invitations.py. SAGE SDK35 build and physical A71 install/launch succeeded. Logcat reports 20 PASS, hardware-backed true. New checks cover signed test invitation, request shape, fingerprint format, six altered/malformed inputs and expiry. Test-only deterministic Ed25519 key; no production trust. Fingerprint test checks format only; no independent server comparison or network enrolment. Certificate validator compiled but not exercised. Existing video and telemetry APKs unchanged. Next: encrypted persistent request state, trusted HTTPS transport, certificate installation and live JCM integration.
