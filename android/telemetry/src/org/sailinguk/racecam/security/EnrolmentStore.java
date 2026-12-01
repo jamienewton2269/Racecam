@@ -45,7 +45,16 @@ public final class EnrolmentStore {
     public String load() throws Exception {
         synchronized(EnrolmentStore.class) {
             byte[] data;
-            try { data=file.readFully(); }
+            try (java.io.FileInputStream in=file.openRead();
+                 java.io.ByteArrayOutputStream buffer=new java.io.ByteArrayOutputStream()) {
+                byte[] chunk=new byte[4096]; int n;
+                while((n=in.read(chunk))!=-1) {
+                    if(buffer.size()+n>MAX+29)
+                        throw new SecurityException("Pending enrolment file too large");
+                    buffer.write(chunk,0,n);
+                }
+                data=buffer.toByteArray();
+            }
             catch(java.io.FileNotFoundException e) {
                 if (hasArtifacts()) throw e;
                 return null;
@@ -77,6 +86,7 @@ public final class EnrolmentStore {
             FileOutputStream out=file.startWrite();
             try {out.write(1);out.write(iv);out.write(encrypted);file.finishWrite(out);}
             catch(Exception e){file.failWrite(out);throw e;}
+            if(!request.equals(load())) throw new java.io.IOException("Pending request readback failed");
         }
     }
     /** Call only after durable certificate installation or explicit authorized abandonment. */
