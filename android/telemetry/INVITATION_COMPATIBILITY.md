@@ -65,3 +65,7 @@ The existing A71-tested hardware-backed P-256 key and signed CSR remain unchange
 ## JCM client regression — 2026-11-30 19:40 UTC
 
 Rechecked JCM main invitations.py. SAGE SDK35 build and physical A71 install/launch succeeded. Logcat reports 20 PASS, hardware-backed true. New checks cover signed test invitation, request shape, fingerprint format, six altered/malformed inputs and expiry. Test-only deterministic Ed25519 key; no production trust. Fingerprint test checks format only; no independent server comparison or network enrolment. Certificate validator compiled but not exercised. Existing video and telemetry APKs unchanged. Next: encrypted persistent request state, trusted HTTPS transport, certificate installation and live JCM integration.
+
+## Integrated Android regression — 2026-12-01 14:49 UTC
+
+SAGE SDK35 build succeeded including EnrolmentStore, JcmHttpsTransport, JcmCertificateResponse, DeviceIdentity installation and MqttTlsConnection. A71 smoke APK installed successfully. Logcat at 14:49:21 PID11244 and 14:49:24 PID11481 reports 26 PASS each, hardware-backed true; storage preexisting false then true after force-stop. Exact pending test request recovered across process termination. No reboot, corruption injection, live HTTPS, certificate installation or broker handshake exercised. Existing camera and telemetry APKs unchanged. Compiler retains source8 bootstrap and deprecated API warnings.
