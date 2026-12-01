@@ -46,6 +46,33 @@ public final class DeviceIdentity {
             throw new SecurityException("Missing or invalid Keystore identity");
         return key;
     }
+    /** Install only a response validated against independently trusted club context.
+     * Does not clear the durable pending request; commissioning owns that step.
+     */
+    public synchronized void installIssuedCertificate(String response, String expectedDevice,
+            java.util.Set<java.security.cert.X509Certificate> anchors) throws Exception {
+        PrivateKey key=signingKey(); // fail if original identity is missing
+        boolean hardwareBefore=isHardwareBacked();
+        java.security.cert.X509Certificate[] chain=JcmCertificateResponse.validate(
+            response,this,expectedDevice,anchors,java.time.Instant.now());
+        KeyStore ks=store();
+        ks.setKeyEntry(alias,key,null,chain);
+        java.security.cert.Certificate[] installed=store().getCertificateChain(alias);
+        if(installed==null || installed.length!=chain.length)
+            throw new SecurityException("Installed chain unavailable");
+        for(int i=0;i<chain.length;i++)
+            if(!java.util.Arrays.equals(installed[i].getEncoded(),chain[i].getEncoded()))
+                throw new SecurityException("Installed chain mismatch");
+        if(hardwareBefore && !isHardwareBacked())
+            throw new SecurityException("Hardware key protection changed");
+        byte[] challenge=new byte[32];
+        new java.security.SecureRandom().nextBytes(challenge);
+        java.security.Signature proof=java.security.Signature.getInstance("SHA256withECDSA");
+        proof.initSign(signingKey());proof.update(challenge);
+        byte[] signature=proof.sign();
+        proof.initVerify(chain[0].getPublicKey());proof.update(challenge);
+        if(!proof.verify(signature)) throw new SecurityException("Installed identity proof failed");
+    }
     public boolean isHardwareBacked() throws Exception {
         KeyFactory factory = KeyFactory.getInstance("EC", "AndroidKeyStore");
         return factory.getKeySpec(signingKey(), KeyInfo.class).isInsideSecureHardware();
