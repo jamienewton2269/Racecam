@@ -1,8 +1,9 @@
 @echo off
 setlocal
-set "SDK=%LOCALAPPDATA%\Android\Sdk"
+if defined ANDROID_HOME (set "SDK=%ANDROID_HOME%") else (set "SDK=%LOCALAPPDATA%\Android\Sdk")
 set "BT=%SDK%\build-tools\35.0.0"
-set "JAVA_HOME=C:\Program Files\Microsoft\jdk-17.0.20.101-hotspot"
+if not defined JAVA_HOME set "JAVA_HOME=C:\Program Files\Microsoft\jdk-17.0.20.101-hotspot"
+if not exist "%JAVA_HOME%\bin\javac.exe" (echo Set JAVA_HOME to a valid JDK 17 installation & exit /b 1)
 if not exist bcprov-jdk18on-1.87.jar (echo Missing verified Bouncy Castle 1.87 dependency & exit /b 1)
 if not exist build mkdir build
 "%BT%\aapt.exe" package -f -M AndroidManifest.xml -I "%SDK%\platforms\android-35\android.jar" -F build\unsigned.apk
