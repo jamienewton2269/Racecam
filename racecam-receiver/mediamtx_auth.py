@@ -2,7 +2,7 @@
 import json
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-def build_callback(authorization, port=8790):
+def build_callback(authorization, port=8790, read_policy=None):
     class Handler(BaseHTTPRequestHandler):
         def setup(self):
             self.request.settimeout(3)
@@ -31,7 +31,10 @@ def build_callback(authorization, port=8790):
             except (ValueError, OSError):
                 return self.reply(400)
             try:
-                allowed = authorization.authorize_publish(request)
+                if isinstance(request, dict) and request.get('action') == 'read':
+                    allowed = read_policy is not None and read_policy(request)
+                else:
+                    allowed = authorization.authorize_publish(request)
             except Exception:
                 return self.reply(503)
             return self.reply(200 if allowed else 403)
