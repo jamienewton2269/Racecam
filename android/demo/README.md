@@ -1,0 +1,2 @@
+# RaceCam Demo
+Separate offline Android demonstration, package org.sailinguk.racecam.demo. Eight presenter-controlled stages, six simulated yachts, no permissions or network access. All status values are fixtures, not actual security or race results. Production code remains separate. Visual reference: navy panels, mint status, amber simulation warning, large outdoor controls. Production follow-up: reuse visual conventions with actual engine state only. Build using JDK 17 and Android SDK 35. Demo-only signing key must never sign production packages.
