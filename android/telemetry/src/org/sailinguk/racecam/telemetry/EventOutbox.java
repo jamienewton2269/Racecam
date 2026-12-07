@@ -26,7 +26,7 @@ public final class EventOutbox extends SQLiteOpenHelper {
     /** Caller supplies stable session/sequence key and validated race event. */
     public long enqueue(String key,String topic,byte[] payload){
         if(key==null || !key.matches("[A-Za-z0-9._:-]{1,256}") || topic==null ||
-            !topic.matches("sailinguk/v1/clubs/[A-Za-z0-9._-]{1,128}/races/[A-Za-z0-9._-]{1,128}/devices/[A-Za-z0-9._-]{1,128}/events") ||
+            !topic.matches("sailinguk/v1/clubs/[A-Za-z0-9_-]{1,128}/races/[A-Za-z0-9_-]{1,128}/devices/[A-Za-z0-9_-]{1,128}/events") ||
             payload==null || payload.length==0 || payload.length>MAX_PAYLOAD_BYTES)
             throw new IllegalArgumentException("Invalid outbox event");
         byte[] data=payload.clone();
