@@ -17,6 +17,7 @@ on:
       - 'racecam-receiver/obs_read_policy.py'
       - 'racecam-receiver/test_obs_read_policy.py'
       - 'racecam-receiver/test_srt_video_feed.sh'
+      - 'racecam-receiver/test_mtls_endpoint.py'
       - '.github/workflows/video-receiver-boundary.yml'
   workflow_dispatch:
 permissions:
@@ -48,3 +49,6 @@ jobs:
         run: python3 -m unittest discover -s racecam-receiver -p 'test_obs_read_policy.py' -v
       - name: Check synthetic feed script
         run: bash -n racecam-receiver/test_srt_video_feed.sh
+
+      - name: Test real mutual TLS certificate handshakes
+        run: python3 -m unittest discover -s racecam-receiver -p 'test_mtls_endpoint.py' -v
