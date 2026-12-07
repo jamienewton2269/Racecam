@@ -38,3 +38,22 @@ class VideoAuthorizationTests(unittest.TestCase):
     def test_malformed(self):
         for request in (None, [], {}, {"action": "publish", "protocol": "srt"}):
             self.assertFalse(self.auth.authorize_publish(request))
+
+    def test_assignment_changed(self):
+        grant = self.auth.issue_for_peer("device-a")
+        request = dict(action="publish", protocol="srt", path="camera-a",
+                       password=grant["credential"])
+        self.assertTrue(self.auth.authorize_publish(request))
+        self.assignments["device-a"] = "camera-b"
+        self.assertFalse(self.auth.authorize_publish(request))
+        self.assignments.clear()
+        self.assertFalse(self.auth.authorize_publish(request))
+
+    def test_registry_unavailable(self):
+        grant = self.auth.issue_for_peer("device-a")
+        def unavailable(device):
+            raise OSError("registry unavailable")
+        self.auth.assignment_lookup = unavailable
+        with self.assertRaises(OSError):
+            self.auth.authorize_publish(dict(action="publish", protocol="srt",
+                path="camera-a", password=grant["credential"]))
