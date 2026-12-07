@@ -23,4 +23,5 @@ class VideoAuthorization:
         path = request.get("path")
         if not isinstance(path, str):
             return False
-        return self.grants.authorize(request.get("password"), path, "publish", "srt")
+        device = self.grants.authorized_device(request.get("password"), path, "publish", "srt")
+        return bool(device and self.assignment_lookup(device) == path)
