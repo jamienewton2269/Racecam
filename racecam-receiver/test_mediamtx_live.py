@@ -3,6 +3,7 @@ Uses disposable loopback listeners; never modifies an installed service.
 """
 import os
 import shutil
+import secrets
 import socket
 import subprocess
 import tempfile
@@ -31,6 +32,7 @@ class MediaMTXLive(unittest.TestCase):
             store = GrantStore(root / "grants.db")
             auth = VideoAuthorization(store, {"test-device":"camera-test"}.get)
             grant = auth.issue_for_peer("test-device")["credential"]
+            passphrase = secrets.token_urlsafe(32)
             callback = build_callback(auth, 0, OBSReadPolicy(["127.0.0.1"], ["camera-test"]))
             worker = threading.Thread(target=callback.serve_forever, daemon=True)
             worker.start()
@@ -49,14 +51,14 @@ srt: yes
 srtAddress: 127.0.0.1:{srt}
 paths:
   camera-test:
-    srtPublishPassphrase: {grant}
+    srtPublishPassphrase: {passphrase}
 """)
             server = publisher = None
             try:
                 server = subprocess.Popen([binary, str(config)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
                 time.sleep(1)
                 self.assertIsNone(server.poll(), "MediaMTX failed to start")
-                url = f"srt://127.0.0.1:{srt}?streamid=publish:camera-test:camera:{grant}&passphrase={grant}&pbkeylen=32"
+                url = f"srt://127.0.0.1:{srt}?streamid=publish:camera-test:camera:{grant}&passphrase={passphrase}&pbkeylen=32"
                 publisher = subprocess.Popen(["ffmpeg","-nostdin","-loglevel","error","-re",
                     "-f","lavfi","-i","testsrc2=size=320x240:rate=15","-t","20",
                     "-c:v","libx264","-preset","ultrafast","-tune","zerolatency",
