@@ -31,7 +31,7 @@ public final class InvitationVerifier {
 
     public static JSONObject verify(String json, TrustedIssuerKeys trusted, Instant now) throws Exception {
         if (trusted == null || now == null) throw new SecurityException("Trusted keys and clock required");
-        JSONObject envelope = new JSONObject(json);
+        JSONObject envelope = strictEnvelope(json);
         if (envelope.length() != 3 || !envelope.has("payload")
                 || !envelope.has("signature") || !"Ed25519".equals(envelope.optString("algorithm")))
             throw new SecurityException("Unsupported invitation envelope");
@@ -64,6 +64,53 @@ public final class InvitationVerifier {
         OffsetDateTime.parse(payload.getString("start_utc"));
         if (!now.isBefore(expiry) || issued.isAfter(now.plus(Duration.ofMinutes(5))))
             throw new SecurityException("Expired or not-yet-valid invitation");
+        return payload;
+    }
+
+    private static JSONObject strictEnvelope(String json) throws Exception {
+        if(json==null || json.length()>65536)throw new SecurityException("Invalid invitation size");
+        android.util.JsonReader reader=new android.util.JsonReader(new java.io.StringReader(json));
+        reader.setLenient(false);
+        JSONObject envelope=new JSONObject();
+        try{
+            reader.beginObject();
+            while(reader.hasNext()){
+                String name=reader.nextName();
+                if(envelope.has(name))throw new SecurityException("Duplicate envelope field");
+                if("payload".equals(name)){
+                    JSONObject payload=new JSONObject();
+                    reader.beginObject();
+                    while(reader.hasNext()){
+                        String field=reader.nextName();
+                        if(payload.has(field) || !java.util.Arrays.asList(FIELDS).contains(field))
+                            throw new SecurityException("Unexpected payload field");
+                        if("schema_version".equals(field)){
+                            if(reader.peek()!=android.util.JsonToken.NUMBER || !"1".equals(reader.nextString()))
+                                throw new SecurityException("Invalid schema version");
+                            payload.put(field,1);
+                        }else{
+                            if(reader.peek()!=android.util.JsonToken.STRING)
+                                throw new SecurityException("Expected invitation string");
+                            payload.put(field,reader.nextString());
+                        }
+                    }
+                    reader.endObject();envelope.put(name,payload);
+                }else if("algorithm".equals(name)||"signature".equals(name)){
+                    if(reader.peek()!=android.util.JsonToken.STRING)throw new SecurityException("Expected envelope string");
+                    envelope.put(name,reader.nextString());
+                }else throw new SecurityException("Unexpected envelope field");
+            }
+            reader.endObject();
+            if(reader.peek()!=android.util.JsonToken.END_DOCUMENT)throw new SecurityException("Trailing invitation data");
+            return envelope;
+        }finally{reader.close();}
+    }
+
+    /** Verify using independently selected club context and its trusted issuer keys. */
+    public static JSONObject verifyForClub(String json, String expectedClub, TrustedIssuerKeys clubKeys, Instant now) throws Exception {
+        if(expectedClub==null || expectedClub.trim().isEmpty())throw new SecurityException("Missing trusted club");
+        JSONObject payload=verify(json,clubKeys,now);
+        if(!expectedClub.equals(payload.getString("club_id")))throw new SecurityException("Club mismatch");
         return payload;
     }
 
