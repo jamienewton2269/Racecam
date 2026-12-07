@@ -14,6 +14,9 @@ on:
       - 'racecam-receiver/mediamtx_auth.py'
       - 'racecam-receiver/test_mediamtx_auth.py'
       - 'racecam-receiver/video_service.py'
+      - 'racecam-receiver/obs_read_policy.py'
+      - 'racecam-receiver/test_obs_read_policy.py'
+      - 'racecam-receiver/test_srt_video_feed.sh'
       - '.github/workflows/video-receiver-boundary.yml'
   workflow_dispatch:
 permissions:
@@ -40,3 +43,8 @@ jobs:
         run: python3 -m unittest discover -s racecam-receiver -p 'test_mediamtx_auth.py' -v
       - name: Compile unified service
         run: python3 -m py_compile racecam-receiver/video_service.py
+
+      - name: Test restricted OBS playback
+        run: python3 -m unittest discover -s racecam-receiver -p 'test_obs_read_policy.py' -v
+      - name: Check synthetic feed script
+        run: bash -n racecam-receiver/test_srt_video_feed.sh
