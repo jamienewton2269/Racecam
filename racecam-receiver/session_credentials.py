@@ -44,16 +44,20 @@ class GrantStore:
                        (self.digest(token), device, path, now+self.ttl))
         return {"credential": token, "path": path, "expires": now+self.ttl}
 
-    def authorize(self, token, path, action, protocol):
+    def authorized_device(self, token, path, action, protocol):
         if action != "publish" or protocol != "srt":
             return False
         if not isinstance(token, str) or not re.fullmatch(r"[A-Za-z0-9_-]{43}", token):
             return False
         with closing(self.connect()) as db:
-            return bool(db.execute("""SELECT 1 FROM video_grants g
+            row = db.execute("""SELECT g.device FROM video_grants g
                 WHERE digest=? AND path=? AND expires>?
                 AND NOT EXISTS (SELECT 1 FROM video_revoked r WHERE r.device=g.device)""",
-                (self.digest(token), path, int(self.clock()))).fetchone())
+                (self.digest(token), path, int(self.clock()))).fetchone()
+            return row[0] if row else None
+
+    def authorize(self, token, path, action, protocol):
+        return bool(self.authorized_device(token, path, action, protocol))
 
     def revoke(self, device):
         """Reject future grants and connections; active disconnect is separate."""
