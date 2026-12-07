@@ -39,6 +39,13 @@ public final class DeviceIdentity {
         }
         return store().getCertificate(alias).getPublicKey();
     }
+    /** Read an existing identity without generating a replacement during validation. */
+    public synchronized PublicKey existingPublicKey() throws Exception {
+        signingKey();
+        java.security.cert.Certificate cert=store().getCertificate(alias);
+        if(cert==null) throw new SecurityException("Missing identity certificate");
+        return cert.getPublicKey();
+    }
     /** Returns a Keystore handle, not encoded private key material. */
     public PrivateKey signingKey() throws Exception {
         PrivateKey key = (PrivateKey) store().getKey(alias, null);
