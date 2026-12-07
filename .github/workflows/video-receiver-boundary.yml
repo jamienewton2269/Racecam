@@ -18,6 +18,7 @@ on:
       - 'racecam-receiver/test_obs_read_policy.py'
       - 'racecam-receiver/test_srt_video_feed.sh'
       - 'racecam-receiver/test_mtls_endpoint.py'
+      - 'racecam-receiver/test_mediamtx_live.py'
       - '.github/workflows/video-receiver-boundary.yml'
   workflow_dispatch:
 permissions:
@@ -52,3 +53,18 @@ jobs:
 
       - name: Test real mutual TLS certificate handshakes
         run: python3 -m unittest discover -s racecam-receiver -p 'test_mtls_endpoint.py' -v
+
+      - name: Install isolated media test dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
+          mkdir -p "$RUNNER_TEMP/mediamtx"
+          gh release download v1.21.3 --repo bluenviron/mediamtx --pattern mediamtx_v1.21.3_linux_amd64.tar.gz --dir "$RUNNER_TEMP/mediamtx"
+          tar -xzf "$RUNNER_TEMP/mediamtx/mediamtx_v1.21.3_linux_amd64.tar.gz" -C "$RUNNER_TEMP/mediamtx"
+          echo "$RUNNER_TEMP/mediamtx" >> "$GITHUB_PATH"
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - name: Decode encrypted SRT video through MediaMTX
+        env:
+          RACECAM_LIVE_TEST: '1'
+        run: python3 -m unittest discover -s racecam-receiver -p 'test_mediamtx_live.py' -v
