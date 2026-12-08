@@ -15,7 +15,7 @@ public final class TelemetryEngine implements AutoCloseable {
     public TelemetryEngine(Context context,String club,String race,String device,
             String primary,String secondary,PrivateKey key,X509Certificate[] chain,
             Set<X509Certificate> roots,GpsCapture.Observer observer){
-        outbox=new EventOutbox(context);
+        outbox=new EventOutbox(context,club,race,device);
         gps=new GpsCapture(context,new PositionProducer(outbox,club,race,device),observer);
         broker=new BrokerWorker(outbox,primary,secondary,device,key,chain,roots);
     }
