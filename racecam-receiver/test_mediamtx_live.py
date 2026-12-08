@@ -31,6 +31,7 @@ class MediaMTXLive(unittest.TestCase):
             store = GrantStore(root / "grants.db")
             auth = VideoAuthorization(store, {"test-device":"camera-test"}.get)
             grant = auth.issue_for_peer("test-device")["credential"]
+            issued = [grant]
             callback = build_callback(auth, 0, OBSReadPolicy(["127.0.0.1"], ["camera-test"]))
             worker = threading.Thread(target=callback.serve_forever, daemon=True)
             worker.start()
@@ -80,6 +81,26 @@ paths:
                 frames = [line for line in (root/"frames.md5").read_text().splitlines()
                           if line.strip() and not line.startswith("#")]
                 self.assertEqual(len(frames),15,"expected 15 decoded frames")
+                publisher.terminate()
+                publisher.wait(timeout=5)
+                publisher = None
+                time.sleep(2)
+                grant = auth.issue_for_peer("test-device")["credential"]
+                issued.append(grant)
+                url = f"srt://127.0.0.1:{srt}?streamid=publish:camera-test:camera:{grant}"
+                publisher = subprocess.Popen(["ffmpeg","-nostdin","-loglevel","error","-re",
+                    "-f","lavfi","-i","testsrc2=size=320x240:rate=15","-t","40",
+                    "-c:v","libx264","-preset","ultrafast","-tune","zerolatency",
+                    "-g","15","-f","mpegts",url], stdout=handles[1], stderr=subprocess.STDOUT)
+                time.sleep(3)
+                self.assertIsNone(publisher.poll(),"reconnected publisher exited")
+                result = subprocess.run(["ffmpeg","-nostdin","-loglevel","error",
+                    "-rtsp_transport","tcp","-i",f"rtsp://127.0.0.1:{rtsp}/camera-test",
+                    "-frames:v","15","-f","framemd5",str(root/"reconnected.md5")],
+                    timeout=25,stdout=handles[2],stderr=subprocess.STDOUT)
+                self.assertEqual(result.returncode,0,"reconnected video decode failed")
+                self.assertEqual(sum(1 for line in (root/"reconnected.md5").read_text().splitlines()
+                    if line.strip() and not line.startswith("#")),15)
             finally:
                 for process in (publisher, server):
                     if process is not None:
@@ -92,7 +113,9 @@ paths:
                 for handle in handles:
                     handle.close()
                 for log in logs:
-                    content = log.read_text(errors="replace").replace(grant,"[REDACTED]")
+                    content = log.read_text(errors="replace")
+                    for token in issued:
+                        content = content.replace(token,"[REDACTED]")
                     print(log.name + ":\n" + content[-4000:])
                 callback.shutdown()
                 worker.join(5)
