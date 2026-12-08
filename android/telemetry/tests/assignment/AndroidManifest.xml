@@ -1,0 +1,7 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="org.sailinguk.racecam.telemetryregression" android:versionCode="1" android:versionName="0.1">
+    <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="35"/>
+    <application android:label="RaceCam Assignment Regression" android:allowBackup="false" android:usesCleartextTraffic="false" android:debuggable="true">
+        <uses-library android:name="android.test.runner"/>
+    </application>
+    <instrumentation android:name="android.test.InstrumentationTestRunner" android:targetPackage="org.sailinguk.racecam.telemetryregression" android:label="Assignment isolation regression"/>
+</manifest>
