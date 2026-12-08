@@ -64,7 +64,7 @@ jobs:
           echo "$RUNNER_TEMP/mediamtx" >> "$GITHUB_PATH"
         env:
           GH_TOKEN: ${{ github.token }}
-      - name: Decode encrypted SRT video through MediaMTX
+      - name: Decode native SRT video through MediaMTX
         env:
           RACECAM_LIVE_TEST: '1'
         run: python3 -m unittest discover -s racecam-receiver -p 'test_mediamtx_live.py' -v
