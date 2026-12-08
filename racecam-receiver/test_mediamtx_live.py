@@ -45,6 +45,7 @@ rtspTransports: [tcp]
 rtmp: no
 hls: no
 webrtc: no
+moq: no
 srt: yes
 srtAddress: 127.0.0.1:{srt}
 paths:
@@ -54,10 +55,16 @@ paths:
             logs = [root / name for name in ("receiver.log", "publisher.log", "decoder.log")]
             handles = [p.open("wb") for p in logs]
             try:
-                server = subprocess.Popen([binary, str(config)], stdout=handles[0], stderr=subprocess.STDOUT)
+                server = subprocess.Popen([binary, str(config)], cwd=root, stdout=handles[0], stderr=subprocess.STDOUT)
                 time.sleep(1)
                 self.assertIsNone(server.poll(), "MediaMTX failed to start")
                 url = f"srt://127.0.0.1:{srt}?streamid=publish:camera-test:camera:{grant}"
+                denied = subprocess.run(["ffmpeg","-nostdin","-loglevel","error",
+                    "-f","lavfi","-i","testsrc2=size=320x240:rate=15","-t","2",
+                    "-c:v","libx264","-f","mpegts",
+                    f"srt://127.0.0.1:{srt}?streamid=publish:camera-test:camera:invalid"],
+                    timeout=10, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                self.assertNotEqual(denied.returncode,0,"unauthorized publisher accepted")
                 publisher = subprocess.Popen(["ffmpeg","-nostdin","-loglevel","error","-re",
                     "-f","lavfi","-i","testsrc2=size=320x240:rate=15","-t","40",
                     "-c:v","libx264","-preset","ultrafast","-tune","zerolatency",
@@ -67,9 +74,12 @@ paths:
                 self.assertIsNone(publisher.poll(), "SRT publisher exited")
                 result = subprocess.run(["ffmpeg","-nostdin","-loglevel","error",
                     "-rtsp_transport","tcp","-i",f"rtsp://127.0.0.1:{rtsp}/camera-test",
-                    "-frames:v","15","-f","null","-"], timeout=25,
+                    "-frames:v","15","-f","framemd5",str(root/"frames.md5")], timeout=25,
                     stdout=handles[2], stderr=subprocess.STDOUT)
                 self.assertEqual(result.returncode,0,"video decode failed")
+                frames = [line for line in (root/"frames.md5").read_text().splitlines()
+                          if line.strip() and not line.startswith("#")]
+                self.assertEqual(len(frames),15,"expected 15 decoded frames")
             finally:
                 for process in (publisher, server):
                     if process is not None:
