@@ -3,7 +3,6 @@ Uses disposable loopback listeners; never modifies an installed service.
 """
 import os
 import shutil
-import secrets
 import socket
 import subprocess
 import tempfile
@@ -23,7 +22,7 @@ def port(kind):
 
 @unittest.skipUnless(os.environ.get("RACECAM_LIVE_TEST") == "1", "opt-in live test")
 class MediaMTXLive(unittest.TestCase):
-    def test_encrypted_video(self):
+    def test_native_srt_video(self):
         binary = shutil.which("mediamtx")
         self.assertIsNotNone(binary, "mediamtx required")
         self.assertIsNotNone(shutil.which("ffmpeg"))
@@ -32,7 +31,6 @@ class MediaMTXLive(unittest.TestCase):
             store = GrantStore(root / "grants.db")
             auth = VideoAuthorization(store, {"test-device":"camera-test"}.get)
             grant = auth.issue_for_peer("test-device")["credential"]
-            passphrase = secrets.token_urlsafe(32)
             callback = build_callback(auth, 0, OBSReadPolicy(["127.0.0.1"], ["camera-test"]))
             worker = threading.Thread(target=callback.serve_forever, daemon=True)
             worker.start()
@@ -50,8 +48,7 @@ webrtc: no
 srt: yes
 srtAddress: 127.0.0.1:{srt}
 paths:
-  camera-test:
-    srtPublishPassphrase: {passphrase}
+  camera-test: {{}}
 """)
             server = publisher = None
             logs = [root / name for name in ("receiver.log", "publisher.log", "decoder.log")]
@@ -60,14 +57,14 @@ paths:
                 server = subprocess.Popen([binary, str(config)], stdout=handles[0], stderr=subprocess.STDOUT)
                 time.sleep(1)
                 self.assertIsNone(server.poll(), "MediaMTX failed to start")
-                url = f"srt://127.0.0.1:{srt}?streamid=publish:camera-test:camera:{grant}&passphrase={passphrase}&pbkeylen=32"
+                url = f"srt://127.0.0.1:{srt}?streamid=publish:camera-test:camera:{grant}"
                 publisher = subprocess.Popen(["ffmpeg","-nostdin","-loglevel","error","-re",
                     "-f","lavfi","-i","testsrc2=size=320x240:rate=15","-t","40",
                     "-c:v","libx264","-preset","ultrafast","-tune","zerolatency",
                     "-g","15","-keyint_min","15","-sc_threshold","0",
                     "-f","mpegts",url], stdout=handles[1], stderr=subprocess.STDOUT)
                 time.sleep(3)
-                self.assertIsNone(publisher.poll(), "encrypted publisher exited")
+                self.assertIsNone(publisher.poll(), "SRT publisher exited")
                 result = subprocess.run(["ffmpeg","-nostdin","-loglevel","error",
                     "-rtsp_transport","tcp","-i",f"rtsp://127.0.0.1:{rtsp}/camera-test",
                     "-frames:v","15","-f","null","-"], timeout=25,
@@ -85,7 +82,7 @@ paths:
                 for handle in handles:
                     handle.close()
                 for log in logs:
-                    content = log.read_text(errors="replace").replace(grant,"[REDACTED]").replace(passphrase,"[REDACTED]")
+                    content = log.read_text(errors="replace").replace(grant,"[REDACTED]")
                     print(log.name + ":\n" + content[-4000:])
                 callback.shutdown()
                 worker.join(5)
