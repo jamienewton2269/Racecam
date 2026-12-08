@@ -38,7 +38,7 @@ class MediaMTXLive(unittest.TestCase):
             worker.start()
             srt, rtsp = port(socket.SOCK_DGRAM), port(socket.SOCK_STREAM)
             config = root / "mediamtx.yml"
-            config.write_text(f"""logLevel: error
+            config.write_text(f"""logLevel: info
 authMethod: http
 authHTTPAddress: http://127.0.0.1:{callback.server_port}/api/mediamtx/auth
 rtsp: yes
@@ -54,21 +54,24 @@ paths:
     srtPublishPassphrase: {passphrase}
 """)
             server = publisher = None
+            logs = [root / name for name in ("receiver.log", "publisher.log", "decoder.log")]
+            handles = [p.open("wb") for p in logs]
             try:
-                server = subprocess.Popen([binary, str(config)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                server = subprocess.Popen([binary, str(config)], stdout=handles[0], stderr=subprocess.STDOUT)
                 time.sleep(1)
                 self.assertIsNone(server.poll(), "MediaMTX failed to start")
                 url = f"srt://127.0.0.1:{srt}?streamid=publish:camera-test:camera:{grant}&passphrase={passphrase}&pbkeylen=32"
                 publisher = subprocess.Popen(["ffmpeg","-nostdin","-loglevel","error","-re",
-                    "-f","lavfi","-i","testsrc2=size=320x240:rate=15","-t","20",
+                    "-f","lavfi","-i","testsrc2=size=320x240:rate=15","-t","40",
                     "-c:v","libx264","-preset","ultrafast","-tune","zerolatency",
-                    "-f","mpegts",url], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                    "-g","15","-keyint_min","15","-sc_threshold","0",
+                    "-f","mpegts",url], stdout=handles[1], stderr=subprocess.STDOUT)
                 time.sleep(3)
                 self.assertIsNone(publisher.poll(), "encrypted publisher exited")
                 result = subprocess.run(["ffmpeg","-nostdin","-loglevel","error",
                     "-rtsp_transport","tcp","-i",f"rtsp://127.0.0.1:{rtsp}/camera-test",
-                    "-frames:v","15","-f","null","-"], timeout=12,
-                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                    "-frames:v","15","-f","null","-"], timeout=25,
+                    stdout=handles[2], stderr=subprocess.STDOUT)
                 self.assertEqual(result.returncode,0,"video decode failed")
             finally:
                 for process in (publisher, server):
@@ -79,6 +82,11 @@ paths:
                         except subprocess.TimeoutExpired:
                             process.kill()
                             process.wait()
+                for handle in handles:
+                    handle.close()
+                for log in logs:
+                    content = log.read_text(errors="replace").replace(grant,"[REDACTED]").replace(passphrase,"[REDACTED]")
+                    print(log.name + ":\n" + content[-4000:])
                 callback.shutdown()
                 worker.join(5)
                 callback.server_close()
