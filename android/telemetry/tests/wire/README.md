@@ -7,3 +7,17 @@ This change uses MQTT 5.0 CONNECT/PUBLISH, bounded response framing, explicit CO
 Protocol reference: OASIS MQTT 5.0 standard, sections 3.2 and 3.5: https://docs.oasis-open.org/mqtt/mqtt/v5.0/os/mqtt-v5.0-os.html
 
 Eighteen pure Java checks passed with the local Java compiler, including negative acknowledgements and no subscribers. CI compiles real Android outbox/TLS/publisher/worker code using SDK 35. No APK installed, no device key handled and no live Android claim. A successful PUBACK remains broker-level acceptance, not proof of durable database ingestion. An application receipt and live Samsung A71 failover/replay remain required for production acceptance.
+
+## Follow-up: application receipt required
+RaceDay now has a certificate-only committed-local application receipt
+responder. The publisher subscribes to the exact assigned receipt topic,
+publishes one immutable event, requests its SHA-256 identity and payload digest
+receipt and removes the queued row only on a matching version-1 committed /
+local-committed response. Pending, missing, invalid or mismatched replies keep
+the event in the SQLite outbox. The original MQTT negative reason checks remain.
+The receiver can regenerate a receipt after interruption; do not deploy this
+candidate until both commissioned receivers provide the scoped service/ACLs.
+The contract is local durable DB commit, not synchronous peer commit.
+28 pure Java checks pass, including cross-language identity vector and receipt
+MQTT framing. Actual Android compiler CI and physical A71 testing remain
+distinct. Do not treat a protocol test as an installed field release.

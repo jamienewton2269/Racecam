@@ -23,7 +23,7 @@ jobs:
       - name: MQTT wire regression
         run: |
           mkdir -p build/wire
-          javac --release 8 -d build/wire android/telemetry/src/org/sailinguk/racecam/telemetry/MqttV5Wire.java android/telemetry/tests/wire/MqttV5WireTest.java
+          javac --release 8 -d build/wire android/telemetry/src/org/sailinguk/racecam/telemetry/MqttV5Wire.java android/telemetry/src/org/sailinguk/racecam/telemetry/ReceiptIdentity.java android/telemetry/tests/wire/MqttV5WireTest.java
           java -cp build/wire org.sailinguk.racecam.telemetry.MqttV5WireTest
       - name: Compile real Android outbox, TLS and publisher
         shell: bash
@@ -37,5 +37,6 @@ jobs:
             android/telemetry/src/org/sailinguk/racecam/security/MqttTlsConnection.java \
             android/telemetry/src/org/sailinguk/racecam/telemetry/EventOutbox.java \
             android/telemetry/src/org/sailinguk/racecam/telemetry/MqttV5Wire.java \
+            android/telemetry/src/org/sailinguk/racecam/telemetry/ReceiptIdentity.java \
             android/telemetry/src/org/sailinguk/racecam/telemetry/MqttPublisher.java \
             android/telemetry/src/org/sailinguk/racecam/telemetry/BrokerWorker.java

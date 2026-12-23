@@ -49,9 +49,56 @@ final class MqttV5Wire {
         if(body.length>MAX_BODY)throw new IOException("MQTT size limit");
         out.writeByte(header);writeVar(out,body.length);out.write(body);out.flush();
     }
+    static final class Packet {
+        final int header;final byte[] body;
+        Packet(int header,byte[] body){this.header=header;this.body=body;}
+    }
+    static Packet readPacket(DataInputStream in)throws IOException{
+        int header=in.readUnsignedByte();
+        int n=readVar(in);byte[] body=new byte[n];in.readFully(body);
+        return new Packet(header,body);
+    }
     static byte[] receive(DataInputStream in,int expected)throws IOException{
-        if(in.readUnsignedByte()!=expected)throw new IOException("Unexpected MQTT response");
-        int n=readVar(in);byte[] body=new byte[n];in.readFully(body);return body;
+        Packet p=readPacket(in);
+        if(p.header!=expected)throw new IOException("Unexpected MQTT response");
+        return p.body;
+    }
+    static byte[] subscribeBody(int id,String topic)throws IOException{
+        if(id<1||id>65535)throw new IOException("Invalid SUBSCRIBE identifier");
+        ByteArrayOutputStream bytes=new ByteArrayOutputStream();DataOutputStream d=new DataOutputStream(bytes);
+        d.writeShort(id);d.writeByte(0);utf(d,topic);d.writeByte(0x21); // QoS1, no retained response on subscription
+        return bytes.toByteArray();
+    }
+    private static void skipProperties(DataInputStream in)throws IOException{
+        int n=readVar(in);if(n>in.available())throw new IOException("Malformed MQTT properties");
+        byte[] ignored=new byte[n];in.readFully(ignored);
+    }
+    static void suback(byte[] body,int requested)throws IOException{
+        DataInputStream d=new DataInputStream(new ByteArrayInputStream(body));
+        if(d.readUnsignedShort()!=requested)throw new IOException("Mismatched SUBACK");
+        skipProperties(d);
+        if(d.available()!=1)throw new IOException("Unexpected SUBACK length");
+        if(d.readUnsignedByte()!=1)throw new SecurityException("Receipt subscription denied");
+    }
+    static final class Incoming {
+        final String topic;final int id;final byte[] payload;
+        Incoming(String t,int i,byte[] p){topic=t;id=i;payload=p;}
+    }
+    static Incoming incoming(Packet p)throws IOException{
+        if(p.header!=0x32&&p.header!=0x3a)throw new IOException("Expected non-retained QoS1 receipt");
+        DataInputStream d=new DataInputStream(new ByteArrayInputStream(p.body));
+        int n=d.readUnsignedShort();
+        if(n<1||n>1024||n>d.available())throw new IOException("Receipt topic size");
+        byte[] t=new byte[n];d.readFully(t);int id=d.readUnsignedShort();
+        if(id==0)throw new IOException("Invalid receipt packet identifier");
+        skipProperties(d);
+        if(d.available()<1||d.available()>1024)throw new IOException("Receipt payload size");
+        byte[] payload=new byte[d.available()];d.readFully(payload);
+        return new Incoming(new String(t,StandardCharsets.UTF_8),id,payload);
+    }
+    static byte[] ackBody(int id)throws IOException{
+        if(id<1||id>65535)throw new IOException("Invalid receipt packet identifier");
+        return new byte[]{(byte)(id>>>8),(byte)id};
     }
     private static void properties(DataInputStream in)throws IOException{
         int n=readVar(in);
