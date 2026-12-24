@@ -26,7 +26,7 @@ jobs:
           cd "$RUNNER_TEMP/native"
           src="$GITHUB_WORKSPACE/android/video"
           javac -d classes $(find "$src/src" "$src/tests" -name '*.java')
-          ffmpeg -hide_banner -loglevel error -f lavfi -i testsrc2=size=160x90:rate=15 -frames:v 30 -c:v libx264 -x264-params aud=1:keyint=15 -f h264 fixture.h264
+          ffmpeg -hide_banner -loglevel error -f lavfi -i testsrc2=size=160x90:rate=15 -frames:v 30 -c:v libx264 -preset ultrafast -tune zerolatency -g 10 -keyint_min 10 -sc_threshold 0 -x264-params aud=1:repeat-headers=1 -f h264 fixture.h264
           java -cp classes org.sailinguk.racecam.video.MpegTsMuxerTest fixture.h264 annex.ts lengths.ts
           key=$(printf 'A%.0s' {1..43}); bad=$(printf 'B%.0s' {1..43})
           trap 'jobs -pr | xargs -r kill; wait || true' EXIT
@@ -35,7 +35,9 @@ jobs:
           sleep 1
           java -Djava.library.path=. -cp classes org.sailinguk.racecam.video.NativeSrtPublisherTest 18990 "$key" annex.ts
           wait "$receiver" || { cat receiver.log; exit 1; }
-          test "$(grep -c '^0,' decoded.md5)" -eq 30
+          count=$(grep -c '^0,' decoded.md5 || true)
+          echo "Encrypted native sender decoded frames: $count"
+          test "$count" -eq 30
           timeout 12 ffmpeg -nostdin -hide_banner -loglevel error -i "srt://127.0.0.1:18991?mode=listener&passphrase=$key&pbkeylen=32&latency=120000" -f null - >reject.log 2>&1 &
           sleep 1
           java -Djava.library.path=. -cp classes org.sailinguk.racecam.video.NativeSrtPublisherTest 18991 "$bad" reject
