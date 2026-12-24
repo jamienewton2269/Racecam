@@ -19,6 +19,12 @@ public final class MqttTlsConnection {
             Set<X509Certificate> serverRoots) throws Exception {
         return connectAt(host,key,chain,serverRoots,28883);
     }
+    /** HTTPS grant endpoint, using an independently provisioned receiver trust anchor. */
+    public static SSLSocket connectForVideoGrant(String host,int port,PrivateKey key,
+            X509Certificate[] chain,Set<X509Certificate> serverRoots)throws Exception {
+        if(port<1||port>65535)throw new IllegalArgumentException("Invalid TLS endpoint");
+        return connectAt(host,key,chain,serverRoots,port);
+    }
     private static SSLSocket connectAt(String host, PrivateKey key, X509Certificate[] chain,
             Set<X509Certificate> serverRoots,int port) throws Exception {
         if(host==null || !host.matches("(?i)[a-z0-9-]+(?:\\.[a-z0-9-]+)+")
