@@ -62,6 +62,44 @@ jobs:
           mkdir -p "$RUNNER_TEMP/android-classes"
           javac -source 8 -target 8 -cp "$SDK/platforms/android-35/android.jar" -d "$RUNNER_TEMP/android-classes" $(find android/video/src android/video/android-src -name '*.java') android/telemetry/src/org/sailinguk/racecam/security/MqttTlsConnection.java
           ANDROID_NDK_ROOT="$SDK/ndk/27.3.13750724" RACECAM_SRT_BUILD_DIR="$RUNNER_TEMP/native" bash android/video/native/build.sh android
+      - name: Package and sign disposable native A71 video test APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+          PLATFORM="$SDK/platforms/android-35/android.jar"
+          BT="$SDK/build-tools/35.0.0"
+          mkdir -p "$RUNNER_TEMP/native-apk/dex" "$RUNNER_TEMP/native-apk/lib/arm64-v8a"
+          cd "$RUNNER_TEMP/native-apk"
+          curl --fail --silent --show-error --location https://repo.maven.apache.org/maven2/org/bouncycastle/bcprov-jdk18on/1.87/bcprov-jdk18on-1.87.jar -o bcprov.jar
+          echo '12d2d3dd82a9ec15e92ec7c7943ee64f6097c6dc12c07e984f1693b77565b9aa  bcprov.jar' | sha256sum -c -
+          SRC="$GITHUB_WORKSPACE/android/telemetry"
+          VIDEO="$GITHUB_WORKSPACE/android/video"
+          javac -source 8 -target 8 -cp "$PLATFORM:$RUNNER_TEMP/android-classes:bcprov.jar" -d "$RUNNER_TEMP/android-classes" \
+            "$SRC"/src/org/sailinguk/racecam/security/{DeviceIdentity,JcmCertificateResponse,IssuedCertificateValidator}.java \
+            "$SRC"/src/org/sailinguk/racecam/telemetry/{EventOutbox,MqttV5Wire,ReceiptIdentity,MqttPublisher,BrokerWorker,GpsCapture,PositionProducer}.java \
+            "$SRC"/tests/physical-a71/{MainActivity,HardwareCameraProbe}.java "$VIDEO/acceptance/VideoAcceptanceActivity.java"
+          jar cf compiled.jar -C "$RUNNER_TEMP/android-classes" .
+          "$BT/d8" --lib "$PLATFORM" --min-api 26 --output dex compiled.jar bcprov.jar
+          "$BT/aapt" package -f -M "$VIDEO/acceptance/AndroidManifest.xml" -I "$PLATFORM" -F unsigned.apk
+          (cd dex; "$BT/aapt" add ../unsigned.apk classes*.dex)
+          cp "$RUNNER_TEMP/native/libracecam_srt.so" lib/arm64-v8a/
+          zip -0 unsigned.apk lib/arm64-v8a/libracecam_srt.so
+          "$BT/zipalign" -P 16 -f 4 unsigned.apk aligned.apk
+          keytool -genkeypair -keystore "$RUNNER_TEMP/native-test.keystore" -storepass android -keypass android -alias test -keyalg RSA -keysize 2048 -validity 2 -dname 'CN=RaceCam native disposable physical acceptance'
+          "$BT/apksigner" sign --ks "$RUNNER_TEMP/native-test.keystore" --ks-key-alias test --ks-pass pass:android --key-pass pass:android --out Racecam-native-acceptance.apk aligned.apk
+          "$BT/apksigner" verify --verbose Racecam-native-acceptance.apk
+          sha256sum Racecam-native-acceptance.apk > Racecam-native-acceptance.sha256
+          rm -f "$RUNNER_TEMP/native-test.keystore"
+      - name: Retain native test APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: racecam-native-a71-acceptance-test-only
+          path: |
+            ${{ runner.temp }}/native-apk/Racecam-native-acceptance.apk
+            ${{ runner.temp }}/native-apk/Racecam-native-acceptance.sha256
+          if-no-files-found: error
+          retention-days: 7
       - name: Retain native acceptance library
         uses: actions/upload-artifact@v4
         with:
