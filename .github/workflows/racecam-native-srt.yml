@@ -40,15 +40,22 @@ jobs:
           sleep 1
           java -Djava.library.path=. -cp classes org.sailinguk.racecam.video.NativeSrtPublisherTest 18991 "$bad" reject
   arm64-android:
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - name: Build pinned arm64 Android native library
         run: |
-          yes | sdkmanager --licenses >/dev/null || true
-          sdkmanager 'ndk;27.3.13750724'
-          ANDROID_NDK_ROOT="$ANDROID_HOME/ndk/27.3.13750724" RACECAM_SRT_BUILD_DIR="$RUNNER_TEMP/native" bash android/video/native/build.sh android
+          set -euo pipefail
+          SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+          test -n "$SDK"
+          if [[ ! -f "$SDK/ndk/27.3.13750724/source.properties" ]]; then
+            SDKMANAGER=$(find "$SDK/cmdline-tools" -path '*/bin/sdkmanager' -type f | sort -V | tail -1)
+            test -x "$SDKMANAGER"
+            yes | "$SDKMANAGER" --licenses >/dev/null || true
+            "$SDKMANAGER" 'ndk;27.3.13750724'
+          fi
+          ANDROID_NDK_ROOT="$SDK/ndk/27.3.13750724" RACECAM_SRT_BUILD_DIR="$RUNNER_TEMP/native" bash android/video/native/build.sh android
       - name: Retain native acceptance library
         uses: actions/upload-artifact@v4
         with:
