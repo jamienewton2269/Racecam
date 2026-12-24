@@ -20,6 +20,8 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+      - name: Install FFmpeg decoder on disposable CI runner
+        run: sudo apt-get update -q && sudo apt-get install -y --no-install-recommends ffmpeg
       - name: Round trip synthetic H264 access units through actual FFmpeg decoder
         shell: bash
         run: |
