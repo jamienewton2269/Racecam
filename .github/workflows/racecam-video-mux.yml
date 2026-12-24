@@ -1,0 +1,38 @@
+name: RaceCam native video transport framing
+on:
+  push:
+    paths:
+      - 'android/video/**'
+      - '.github/workflows/racecam-video-mux.yml'
+  pull_request:
+    paths:
+      - 'android/video/**'
+      - '.github/workflows/racecam-video-mux.yml'
+permissions:
+  contents: read
+jobs:
+  mpegts:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Round trip synthetic H264 access units through actual FFmpeg decoder
+        shell: bash
+        run: |
+          set -euo pipefail
+          command -v ffmpeg
+          command -v ffprobe
+          mkdir -p build/video
+          ffmpeg -nostdin -hide_banner -loglevel error -f lavfi -i testsrc2=size=320x240:rate=15 -frames:v 30 -an -c:v libx264 -preset ultrafast -tune zerolatency -g 10 -keyint_min 10 -sc_threshold 0 -x264-params aud=1:repeat-headers=1 -f h264 build/video/input.h264
+          javac --release 8 -d build/video android/video/src/org/sailinguk/racecam/video/MpegTsMuxer.java android/video/tests/org/sailinguk/racecam/video/MpegTsMuxerTest.java
+          java -cp build/video org.sailinguk.racecam.video.MpegTsMuxerTest build/video/input.h264 build/video/annex.ts build/video/length.ts
+          for f in build/video/annex.ts build/video/length.ts; do
+            ffmpeg -nostdin -hide_banner -loglevel error -xerror -i "$f" -map 0:v:0 -an -f null -
+            count=$(ffprobe -v error -select_streams v:0 -count_frames -show_entries stream=nb_read_frames -of default=nokey=1:noprint_wrappers=1 "$f" | sort -u)
+            test "$count" = 30
+            echo "$f: 30 actual decoded H264 frames"
+          done
