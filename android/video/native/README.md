@@ -1,0 +1,4 @@
+# Native encrypted SRT publisher candidate
+Uses pinned upstream SRT 1.5.7 and, for Android arm64 API 26+, OpenSSL 3.5.10. Java validates an authenticated per-camera grant and refuses non-encrypted transport. Pass the separate 43-character publish token and per-path passphrase from the authenticated video grant; never log or store these in URLs. Reconnection requires a fresh grant and muxer/encoder keyframe reset. The JVM test uses local synthetic video and test-only credentials.
+
+Build with `RACECAM_SRT_BUILD_DIR=/absolute/empty/build bash android/video/native/build.sh host` (JDK 17, CMake, system OpenSSL headers), or `android` with ANDROID_NDK_ROOT pointing to r27d. CI builds the ARM64 acceptance library; this isolated candidate is not yet wired to Android foreground camera capture/HTTPS grant or packaged in the field APK. Physical A71 camera and failover acceptance are still required. This does not change deployed receivers.
