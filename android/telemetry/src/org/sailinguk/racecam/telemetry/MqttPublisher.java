@@ -25,9 +25,18 @@ public final class MqttPublisher implements Closeable {
     }
     public static MqttPublisher connect(String host,String clientId,PrivateKey key,
             X509Certificate[] chain,Set<X509Certificate> roots) throws Exception {
+        return connectImpl(host,clientId,key,chain,roots,false);
+    }
+    /** Certificate-identical isolated acceptance transport on the dedicated lab port. */
+    public static MqttPublisher connectForLab(String host,String clientId,PrivateKey key,
+            X509Certificate[] chain,Set<X509Certificate> roots) throws Exception {
+        return connectImpl(host,clientId,key,chain,roots,true);
+    }
+    private static MqttPublisher connectImpl(String host,String clientId,PrivateKey key,
+            X509Certificate[] chain,Set<X509Certificate> roots,boolean lab) throws Exception {
         if(clientId==null || !clientId.matches("[A-Za-z0-9_-]{1,128}"))
             throw new IllegalArgumentException("Invalid MQTT client identity");
-        SSLSocket socket=MqttTlsConnection.connect(host,key,chain,roots);
+        SSLSocket socket=lab?MqttTlsConnection.connectForLab(host,key,chain,roots):MqttTlsConnection.connect(host,key,chain,roots);
         try {
             MqttPublisher p=new MqttPublisher(socket);
             MqttV5Wire.send(p.out,0x10,MqttV5Wire.connectBody(clientId));

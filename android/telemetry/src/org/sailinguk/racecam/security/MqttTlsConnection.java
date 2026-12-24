@@ -12,6 +12,15 @@ public final class MqttTlsConnection {
     private MqttTlsConnection() {}
     public static SSLSocket connect(String host, PrivateKey key, X509Certificate[] chain,
             Set<X509Certificate> serverRoots) throws Exception {
+        return connectAt(host,key,chain,serverRoots,8883);
+    }
+    /** Explicit isolated acceptance endpoint; never selected by production configuration. */
+    public static SSLSocket connectForLab(String host, PrivateKey key, X509Certificate[] chain,
+            Set<X509Certificate> serverRoots) throws Exception {
+        return connectAt(host,key,chain,serverRoots,28883);
+    }
+    private static SSLSocket connectAt(String host, PrivateKey key, X509Certificate[] chain,
+            Set<X509Certificate> serverRoots,int port) throws Exception {
         if(host==null || !host.matches("(?i)[a-z0-9-]+(?:\\.[a-z0-9-]+)+")
                 || host.matches("[0-9.]+") || key==null || key.getEncoded()!=null
                 || chain==null || chain.length<2 || serverRoots==null || serverRoots.isEmpty())
@@ -59,8 +68,8 @@ public final class MqttTlsConnection {
             Socket raw=new Socket();
             SSLSocket tls=null;
             try{
-                raw.connect(new InetSocketAddress(address,8883),5000);
-                tls=(SSLSocket)context.getSocketFactory().createSocket(raw,host,8883,true);
+                raw.connect(new InetSocketAddress(address,port),5000);
+                tls=(SSLSocket)context.getSocketFactory().createSocket(raw,host,port,true);
                 tls.setSoTimeout(10000);
                 SSLParameters p=tls.getSSLParameters();
                 p.setEndpointIdentificationAlgorithm("HTTPS");

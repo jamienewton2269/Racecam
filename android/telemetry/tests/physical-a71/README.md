@@ -68,3 +68,39 @@ paused for the first attempt and verify retained count. Start the actual
 RaceDay consumer, force-stop/relaunch count then attempt; verify committed
 transition, duplicate rejection and store integrity. Uninstall only the test
 package and remove the isolated receiver/PKI afterwards.
+
+## Expanded field acceptance (24 December preparation)
+
+Three new explicitly test-only modes, not yet claimed as a field pass:
+
+- `gps`: with precise location consent, use real GpsCapture and
+  PositionProducer to persist a genuine GPS_PROVIDER fix in a separate
+  local-only outbox scope. Reports only a count/provider success; no real
+  coordinates are read, displayed or transmitted. A no-fix result is not a
+  pass. Uninstall the test app to remove any local test location record.
+- `camera`: with camera consent, use Android Camera2 and MediaCodec to verify
+  30 actual rear-camera H.264 access units including a keyframe; report only
+  size, count and encoder. No image bytes are saved or sent. Physical H.264
+  hardware capture is distinct from production SRT transport.
+- `failover`: explicitly uses fixed isolated lab TLS port 28883, never a
+  production receiver. Both endpoints must have their own verified DNS
+  certificate, real application receipt service and exact test ACLs. Uses the
+  actual BrokerWorker, same hardware-backed client key and two synthetic
+  positions only. It waits for PRIMARY committed with no queued rows;
+  the test controller stops only the disposable primary and creates private
+  `files/primary-offline` via ADB. It then queues another immutable event
+  and waits for SECONDARY committed with an empty queue. Inspect both receiver
+  stores and replication, not just handset status. No untrusted port override,
+  insecure TLS fallback or production defaults changed.
+
+Example ADB invocation after explicitly installing the isolated test APK:
+```sh
+adb shell am start -S -n org.sailinguk.racecam.acceptance20261224/.MainActivity --es mode gps
+adb shell am start -S -n org.sailinguk.racecam.acceptance20261224/.MainActivity --es mode camera
+adb shell am start -S -n org.sailinguk.racecam.acceptance20261224/.MainActivity --es mode failover --es primary primary-test.example.test --es secondary secondary-test.example.test
+```
+Grant the test package only the requested runtime permission before running
+the sensor test. Camera should point at a non-sensitive scene. The app is
+test-only, separately signed and removed after the authorized acceptance test.
+The CI workflow now builds a full disposable APK; no real certificate, signing
+key, phone data or production credentials are included.

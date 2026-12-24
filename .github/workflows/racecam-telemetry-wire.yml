@@ -39,7 +39,9 @@ jobs:
             android/telemetry/src/org/sailinguk/racecam/telemetry/MqttV5Wire.java \
             android/telemetry/src/org/sailinguk/racecam/telemetry/ReceiptIdentity.java \
             android/telemetry/src/org/sailinguk/racecam/telemetry/MqttPublisher.java \
-            android/telemetry/src/org/sailinguk/racecam/telemetry/BrokerWorker.java
+            android/telemetry/src/org/sailinguk/racecam/telemetry/BrokerWorker.java \
+            android/telemetry/src/org/sailinguk/racecam/telemetry/GpsCapture.java \
+            android/telemetry/src/org/sailinguk/racecam/telemetry/PositionProducer.java
       - name: Compile physical A71 identity and acceptance harness
         shell: bash
         run: |
@@ -54,4 +56,33 @@ jobs:
             android/telemetry/src/org/sailinguk/racecam/security/DeviceIdentity.java \
             android/telemetry/src/org/sailinguk/racecam/security/JcmCertificateResponse.java \
             android/telemetry/src/org/sailinguk/racecam/security/IssuedCertificateValidator.java \
-            android/telemetry/tests/physical-a71/MainActivity.java
+            android/telemetry/tests/physical-a71/MainActivity.java \
+            android/telemetry/tests/physical-a71/HardwareCameraProbe.java
+      - name: Build and sign disposable physical test APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDK="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          BT="$SDK/build-tools/35.0.0"
+          PLATFORM="$SDK/platforms/android-35/android.jar"
+          test -x "$BT/aapt"
+          mkdir -p build/dex
+          jar cf build/compiled.jar -C build/android .
+          "$BT/d8" --lib "$PLATFORM" --min-api 26 --output build/dex build/compiled.jar build/bcprov.jar
+          "$BT/aapt" package -f -M android/telemetry/tests/physical-a71/AndroidManifest.xml -I "$PLATFORM" -F build/unsigned.apk
+          (cd build/dex; "$BT/aapt" add ../unsigned.apk classes*.dex)
+          "$BT/zipalign" -f 4 build/unsigned.apk build/aligned.apk
+          keytool -genkeypair -keystore "$RUNNER_TEMP/racecam-test.keystore" -storepass android -keypass android -alias test -keyalg RSA -keysize 2048 -validity 2 -dname 'CN=RaceCam disposable physical acceptance'
+          "$BT/apksigner" sign --ks "$RUNNER_TEMP/racecam-test.keystore" --ks-key-alias test --ks-pass pass:android --key-pass pass:android --out build/acceptance.apk build/aligned.apk
+          "$BT/apksigner" verify build/acceptance.apk
+          sha256sum build/acceptance.apk > build/acceptance.sha256
+          rm -f "$RUNNER_TEMP/racecam-test.keystore"
+      - name: Retain test-only APK (no device or signing keys)
+        uses: actions/upload-artifact@v4
+        with:
+          name: racecam-a71-acceptance-test-only
+          path: |
+            build/acceptance.apk
+            build/acceptance.sha256
+          retention-days: 7
+          if-no-files-found: error
