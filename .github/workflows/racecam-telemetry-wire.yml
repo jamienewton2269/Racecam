@@ -40,3 +40,18 @@ jobs:
             android/telemetry/src/org/sailinguk/racecam/telemetry/ReceiptIdentity.java \
             android/telemetry/src/org/sailinguk/racecam/telemetry/MqttPublisher.java \
             android/telemetry/src/org/sailinguk/racecam/telemetry/BrokerWorker.java
+      - name: Compile physical A71 identity and acceptance harness
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDK="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          PLATFORM="$SDK/platforms/android-35/android.jar"
+          curl --fail --silent --show-error --location \
+            https://repo.maven.apache.org/maven2/org/bouncycastle/bcprov-jdk18on/1.87/bcprov-jdk18on-1.87.jar \
+            -o build/bcprov.jar
+          echo '12d2d3dd82a9ec15e92ec7c7943ee64f6097c6dc12c07e984f1693b77565b9aa  build/bcprov.jar' | sha256sum -c -
+          javac -source 8 -target 8 -cp "$PLATFORM:build/android:build/bcprov.jar" -d build/android \
+            android/telemetry/src/org/sailinguk/racecam/security/DeviceIdentity.java \
+            android/telemetry/src/org/sailinguk/racecam/security/JcmCertificateResponse.java \
+            android/telemetry/src/org/sailinguk/racecam/security/IssuedCertificateValidator.java \
+            android/telemetry/tests/physical-a71/MainActivity.java
