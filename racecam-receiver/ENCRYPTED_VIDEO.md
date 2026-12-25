@@ -175,3 +175,51 @@ endpoint and source-specific metre-accuracy schema still needed. The physical
 marine test has not yet been performed. Production JCM root recovery,
 commissioned source and grants, officer/signal, approved publishing locations
 and operational endurance remain release gates.
+
+## Signed lease enforced by actual encrypted video runtime — 25 December
+
+Candidate RaceDay `SignedVideoLease` connects the receiver's read-only signed
+cache to the existing encrypted MediaMTX grant service. A fresh grant is capped
+at the valid manifest lease deadline, and new SRT connections recheck the current
+assignment. The receiver periodically reconciles actual publishing paths via the
+protected local API: expired or invalid cache, closed race and unassigned paths
+disconnect only affected configured publishers; explicit signed revocation also
+persists denial in the grant store. Historical signed assignment is usable only
+as an enforcement target, not for granting. A failed disconnect never claims
+quiescence and is retried. Cache rollback is refused using the commissioned
+minimum revision and in-process highest revision/digest. Production cache must
+be protected from unauthorized replacement and commissioning pins restored
+independently. The identity fingerprint/CA/CRL check remains mandatory.
+
+Actual isolated CT274 Debian 13/Node A MediaMTX v1.21.3 binary matched the
+previous CT270 binary SHA-256. Video runtime source at Racecam 42d4a4b8ef67d3bbac3705ad2298bbc9b83765c6;
+13 exact RaceDay Git blobs at ecd6c74e8313f18a64c9565ca9b6fa1e49bb6a64 verified. Manager signer
+and cache writer ran as raceday-ingest, grant service as a distinct unprivileged
+account with read-only cache access, signing key inaccessible. Disposable test
+CA/CRL, separate client certificates and exact two synthetic paths; actual VM271
+FFmpeg synthetic publishers and independent decoder. No production certificate,
+source data or image/video file used.
+
+- Signed revision 1 issued; manager process exited. Receiver issued distinct fresh
+  mTLS grants while cached lease remained valid. Both paths decoded 15 frames.
+- At actual lease expiry both already-open SRT publishes were disconnected by
+  receiver-local enforcement and both fresh mTLS grant requests returned 403.
+- Manager resumed, signed revision 2 renewed both assignments. Both new mTLS
+  grants and both independent 15-frame decodes passed, no permanent revocation
+  was caused solely by lease expiry.
+- Signed revision 3 revoked one device; its new grant returned 403 and its
+  existing publisher disconnected. The unaffected device received another
+  fresh grant and **the same active standby stream** decoded another 15 frames.
+- All temporary processes, listeners, local cache, manager signer, CA and client
+  keys/test directories removed. CT273 original Mosquitto and CT270 original
+  MediaMTX remained active; CT274 operational broker remained inactive.
+
+[RaceDay CI](https://github.com/jamienewton2269/RaceDay-Manager/actions/runs/51794029200):
+254 regression tests passed; [Handicap CI](https://github.com/jamienewton2269/RaceDay-Manager/actions/runs/51794029181)
+passed. Six new lease adapter checks passed on actual CT274.
+[Racecam receiver CI](https://github.com/jamienewton2269/Racecam/actions/runs/51793811032)
+passed including encrypted grant/control, real mTLS and actual MediaMTX decoding.
+This closes the **video runtime** lease enforcement acceptance only. Production
+trusted manifest distribution, telemetry broker runtime lease/ACL reload,
+certificate root recovery, ONELIFE actual marine source, physical handset video
+standby, officer/signal and deployment/endurance remain separate gates.
