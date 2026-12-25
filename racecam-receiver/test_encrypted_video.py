@@ -23,6 +23,16 @@ class EncryptedVideoTests(unittest.TestCase):
         self.assertEqual(paths["camera-a"]["srtPublishPassphrase"],a["srt_passphrase"])
         self.assertFalse(paths["camera-a"]["overridePublisher"])
         with self.assertRaises(PermissionError):self.auth.issue_for_peer("unknown")
+    def test_grant_deadline_is_capped_by_lease(self):
+        self.grants.clock=lambda:1000
+        a=EncryptedVideoAuthorization(self.grants,self.mapping.get,self.crypto,lambda name:("camera-a",1003) if name=="device-a" else None)
+        grant=a.issue_for_peer("device-a")
+        self.assertEqual(grant["expires"],1003)
+        self.assertTrue(a.authorize_publish(self.request(grant)))
+        self.grants.clock=lambda:1003
+        self.assertFalse(a.authorize_publish(self.request(grant)))
+        with self.assertRaises(PermissionError):a.issue_for_peer("device-a")
+        with self.assertRaises(PermissionError):a.issue_for_peer("device-b")
     def test_refuse_shared_or_unconfigured_passphrase(self):
         with self.assertRaises(ValueError):PathCryptoPolicy({"a":"x"*43,"b":"x"*43})
         with self.assertRaises(ValueError):PathCryptoPolicy({"a":"short"})

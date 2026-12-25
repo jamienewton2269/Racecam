@@ -36,21 +36,25 @@ class LocalSRTControl:
                 or not isinstance(phrase,str) or not hmac.compare_digest(phrase,settings["srtPublishPassphrase"])):
                 raise ValueError("Receiver encrypted path configuration differs")
         return True
-    def publishers(self,path):
-        if not isinstance(path,str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,128}",path):raise ValueError("Exact assigned path required")
-        candidates=[]
+    def publishing(self):
+        candidates={}
         for page in range(100):
             result=self.request("GET","/v3/srt/conns/list?"+urlencode({"page":page,"itemsPerPage":100}))
             if not isinstance(result,dict) or not isinstance(result.get("items"),list):raise ValueError("Invalid SRT connection list")
             for item in result["items"]:
                 if not isinstance(item,dict):raise ValueError("Invalid SRT connection")
-                if item.get("state")=="publish" and item.get("path")==path:
+                if item.get("state")=="publish":
+                    path=item.get("path")
+                    if not isinstance(path,str):raise ValueError("Invalid publication path")
                     identifier=str(uuid.UUID(item["id"]))
-                    candidates.append(identifier)
+                    candidates.setdefault(path,[]).append(identifier)
             pages=result.get("pageCount")
-            if type(pages)!=int or pages<0 or pages>100:raise ValueError("Invalid connection pagination")
-            if page+1>=pages:return list(dict.fromkeys(candidates))
+            if type(pages) is not int or pages<0 or pages>100:raise ValueError("Invalid connection pagination")
+            if page+1>=pages:return {p:list(dict.fromkeys(ids)) for p,ids in candidates.items()}
         raise ValueError("Exceeded connection page bound")
+    def publishers(self,path):
+        if not isinstance(path,str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,128}",path):raise ValueError("Exact assigned path required")
+        return self.publishing().get(path,[])
     def disconnect(self,path):
         # Repeat after a short grace period to catch an in-flight authorization.
         kicked=set()

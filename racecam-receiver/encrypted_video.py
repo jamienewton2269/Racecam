@@ -24,15 +24,22 @@ class PathCryptoPolicy:
         return {path:{"source":"publisher","overridePublisher":False,"srtPublishPassphrase":key} for path,key in self._keys.items()}
 
 class EncryptedVideoAuthorization(VideoAuthorization):
-    def __init__(self,grants,assignment_lookup,crypto):
+    def __init__(self,grants,assignment_lookup,crypto,lease_lookup=None):
         super().__init__(grants,assignment_lookup)
         self.crypto=crypto
+        self.lease_lookup=lease_lookup
     def issue_for_peer(self,verified_device):
         # Caller must supply identity from an authenticated certificate-only control plane.
         if not isinstance(verified_device,str) or not verified_device:raise PermissionError("Verified device required")
-        path=self.assignment_lookup(verified_device)
+        deadline=None
+        if self.lease_lookup is not None:
+            lease=self.lease_lookup(verified_device)
+            if not isinstance(lease,tuple) or len(lease)!=2 or type(lease[1]) is not int:
+                raise PermissionError("No valid authorization lease")
+            path,deadline=lease
+        else:path=self.assignment_lookup(verified_device)
         passphrase=self.crypto.for_path(path)
-        issued=self.grants.issue(verified_device,path)
+        issued=self.grants.issue(verified_device,path) if deadline is None else self.grants.issue(verified_device,path,not_after=deadline)
         return {**issued,"srt_passphrase":passphrase,"srt_key_bytes":32}
     def authorize_publish(self,request):
         try:self.crypto.for_path(request.get("path"))
