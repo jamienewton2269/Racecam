@@ -31,3 +31,7 @@ Next, connect the existing Camera2/MediaCodec encoder to a bounded queue and
 a native SRT caller with per-device authorized publishing, encrypted transport
 and validated reconnect. This candidate is the mux/transport-framing component,
 not a finished field video sender or a production-ready APK.
+
+## Receiver standby candidate
+
+`VideoFailoverWorker` maintains one camera session on an explicitly commissioned DNS receiver pair for the same path. On I/O failure it closes the entire old session before opening the alternate using a fresh mTLS grant, fresh encoder and fresh MPEG-TS muxer. The healthy standby is sticky; no forced failback breaks a working stream. Both unavailable causes bounded 250ms–8s retries, not an unbounded tight loop. Stop is foreground-lifecycle controlled. A failed certificate, assignment, revoked/denied/malformed grant or local encoder error is terminal; never bypass authentication on the alternate. Explicit authenticated HTTP 503 is retryable. The `CameraSrtFailover` adapter connects this policy to the existing qualified Camera2/SRT path; field pairing must supply both independently commissioned DNS names/ports and the same assigned camera path. Tests exercise the policy and native encrypted SRT socket failover; device physical standby test and receiver assignment/revocation commissioning remain separate gates. No production defaults or deployment changed.

@@ -23,6 +23,8 @@ public final class VideoGrantClientTest {
         if(!body.equals(VideoGrantClient.response(new ByteArrayInputStream(response.getBytes(StandardCharsets.US_ASCII)))))throw new AssertionError();
         for(String invalid:new String[]{response.replace("201 Created","302 Found"),response.replace("no-store","public"),response.replace("Content-Type:","Transfer-Encoding: chunked\r\nContent-Type:"),response.substring(0,response.length()-1)})
             reject(()->VideoGrantClient.response(new ByteArrayInputStream(invalid.getBytes(StandardCharsets.US_ASCII))));
+        try{VideoGrantClient.response(new ByteArrayInputStream("HTTP/1.1 403 Denied\r\n".getBytes(StandardCharsets.US_ASCII)));throw new AssertionError();}catch(VideoGrantClient.GrantProtocolException expected){}
+        try{VideoGrantClient.response(new ByteArrayInputStream("HTTP/1.1 503 Unavailable\r\n".getBytes(StandardCharsets.US_ASCII)));throw new AssertionError();}catch(VideoGrantClient.GrantProtocolException e){throw new AssertionError("Availability treated as security denial");}catch(IOException expected){}
         System.out.println("PASS grant assignment, time, credential separation, duplicate fields, HTTPS status, bounded response and no-store");
     }
 }

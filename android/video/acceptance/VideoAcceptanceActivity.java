@@ -17,6 +17,14 @@ import org.sailinguk.racecam.video.*;
 public final class VideoAcceptanceActivity extends Activity {
     private final AtomicBoolean stop=new AtomicBoolean();
     private Thread runner;
+    private volatile VideoFailoverWorker failover;
+    private final AtomicBoolean sawPrimary=new AtomicBoolean(),sawSecondary=new AtomicBoolean();
+    private final Runnable observe=new Runnable(){public void run(){VideoFailoverWorker w=failover;
+        if(w==null||stop.get())return;
+        if(w.state()==VideoFailoverWorker.State.CONNECTED_PRIMARY)sawPrimary.set(true);
+        if(w.state()==VideoFailoverWorker.State.CONNECTED_SECONDARY)sawSecondary.set(true);
+        ui.postDelayed(this,100);
+    }};
     private final Handler ui=new Handler(Looper.getMainLooper());
     private final Runnable limit=()->stop.set(true);
     @Override public void onCreate(Bundle state){
@@ -24,8 +32,10 @@ public final class VideoAcceptanceActivity extends Activity {
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         TextView label=new TextView(this);label.setText("Isolated RaceCam rear camera video test");setContentView(label);
         final String host=getIntent().getStringExtra("host");
+        final String secondary=getIntent().getStringExtra("secondary");
         if(!getIntent().getBooleanExtra("isolated",false)||host==null||
-           !host.matches("(?i)[a-z0-9-]+(?:\\.[a-z0-9-]+)*\\.home\\.arpa")){
+           !host.matches("(?i)[a-z0-9-]+(?:\\.[a-z0-9-]+)*\\.home\\.arpa")||
+           (secondary!=null&&(!secondary.matches("(?i)[a-z0-9-]+(?:\\.[a-z0-9-]+)*\\.home\\.arpa")||secondary.equalsIgnoreCase(host)))){
             label.setText("Refused: explicit isolated receiver required");return;
         }
         runner=new Thread(()->{
@@ -39,7 +49,17 @@ public final class VideoAcceptanceActivity extends Activity {
                     .put("serial_hex",leaf.getSerialNumber().toString(16)).put("not_after",leaf.getNotAfter().toInstant().toString());
                 id.installIssuedCertificate(response.toString(),"yacht-1",Collections.singleton(root));
                 X509Certificate[] chain=id.validatedChain("yacht-1",Collections.singleton(root));
-                try(NativeSrtPublisher sender=VideoGrantClient.open(host,28443,28890,"a71-acceptance",id.signingKey(),chain,Collections.singleton(root),120)){
+                if(secondary!=null){
+                    failover=CameraSrtFailover.create(this,
+                        new VideoFailoverWorker.Receiver(host,28443,28890,"a71-acceptance"),
+                        new VideoFailoverWorker.Receiver(secondary,28443,28890,"a71-acceptance"),
+                        id.signingKey(),chain,Collections.singleton(root),120,stop);
+                    ui.post(observe);ui.postDelayed(limit,35000);
+                    failover.run();
+                    if(!sawPrimary.get()||!sawSecondary.get()||failover.state()!=VideoFailoverWorker.State.STOPPED)
+                        throw new IOException("Physical failover not observed");
+                    result="PASS connected primary and secondary with same assigned camera (independent receiver decode required)";
+                }else try(NativeSrtPublisher sender=VideoGrantClient.open(host,28443,28890,"a71-acceptance",id.signingKey(),chain,Collections.singleton(root),120)){
                     if(stop.get())throw new InterruptedException();
                     ui.postDelayed(limit,10000);
                     int n=CameraSrtSession.run(this,sender,stop);
@@ -47,7 +67,7 @@ public final class VideoAcceptanceActivity extends Activity {
                     result="PASS physical camera encoded and transmitted "+n+" frames (receiver decode independently required)";
                 }
             }catch(Exception|LinkageError e){result="FAIL "+e.getClass().getSimpleName();}
-            finally{ui.removeCallbacks(limit);}
+            finally{ui.removeCallbacks(limit);ui.removeCallbacks(observe);}
             try(FileOutputStream out=openFileOutput("video-result.txt",MODE_PRIVATE)){out.write(result.getBytes(StandardCharsets.UTF_8));}catch(IOException ignored){}
             final String show=result;runOnUiThread(()->label.setText(show));
         },"racecam-isolated-video");
@@ -61,5 +81,5 @@ public final class VideoAcceptanceActivity extends Activity {
         try(InputStream input=openFileInput(name)){return (X509Certificate)CertificateFactory.getInstance("X.509").generateCertificate(input);}
     }
     @Override protected void onStop(){stop.set(true);if(runner!=null)runner.interrupt();super.onStop();}
-    @Override protected void onDestroy(){stop.set(true);ui.removeCallbacks(limit);if(runner!=null)runner.interrupt();super.onDestroy();}
+    @Override protected void onDestroy(){stop.set(true);ui.removeCallbacks(limit);ui.removeCallbacks(observe);if(runner!=null)runner.interrupt();super.onDestroy();}
 }

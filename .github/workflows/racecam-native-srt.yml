@@ -27,6 +27,7 @@ jobs:
           src="$GITHUB_WORKSPACE/android/video"
           javac -d classes $(find "$src/src" "$src/tests" -name '*.java') "$GITHUB_WORKSPACE/android/telemetry/src/org/sailinguk/racecam/security/MqttTlsConnection.java"
           java -cp classes org.sailinguk.racecam.video.VideoGrantClientTest
+          java -cp classes org.sailinguk.racecam.video.VideoFailoverWorkerTest
           ffmpeg -hide_banner -loglevel error -f lavfi -i testsrc2=size=160x90:rate=15 -frames:v 30 -c:v libx264 -preset ultrafast -tune zerolatency -g 10 -keyint_min 10 -sc_threshold 0 -x264-params aud=1:repeat-headers=1 -f h264 fixture.h264
           java -cp classes org.sailinguk.racecam.video.MpegTsMuxerTest fixture.h264 annex.ts lengths.ts
           key=$(printf 'A%.0s' {1..43}); bad=$(printf 'B%.0s' {1..43})
@@ -42,6 +43,18 @@ jobs:
           timeout 12 ffmpeg -nostdin -hide_banner -loglevel error -i "srt://127.0.0.1:18991?mode=listener&passphrase=$key&pbkeylen=32&latency=120000" -f null - >reject.log 2>&1 &
           sleep 1
           java -Djava.library.path=. -cp classes org.sailinguk.racecam.video.NativeSrtPublisherTest 18991 "$bad" reject
+          standby=$(printf 'C%.0s' {1..43})
+          timeout 50 ffmpeg -nostdin -hide_banner -loglevel error -i "srt://127.0.0.1:18992?mode=listener&passphrase=$key&pbkeylen=32&latency=120000" -frames:v 30 -f framemd5 primary.md5 >primary.log 2>&1 &
+          primary=$!
+          timeout 50 ffmpeg -nostdin -hide_banner -loglevel error -i "srt://127.0.0.1:18993?mode=listener&passphrase=$standby&pbkeylen=32&latency=120000" -frames:v 30 -f framemd5 standby.md5 >standby.log 2>&1 &
+          secondary=$!
+          sleep 1
+          timeout 45 java -Djava.library.path=. -cp classes org.sailinguk.racecam.video.NativeVideoFailoverTest annex.ts "$key" "$standby"
+          wait "$primary" || { cat primary.log; exit 1; }
+          wait "$secondary" || { cat standby.log; exit 1; }
+          echo "Actual failover decoded primary=$(grep -c '^0,' primary.md5) standby=$(grep -c '^0,' standby.md5)"
+          test "$(grep -c '^0,' primary.md5)" -eq 30
+          test "$(grep -c '^0,' standby.md5)" -eq 30
   arm64-android:
     runs-on: ubuntu-latest
     timeout-minutes: 30
