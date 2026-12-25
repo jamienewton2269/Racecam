@@ -4,6 +4,9 @@ Not a standalone deployment. No trust in forwarded headers or request identities
 import hashlib
 import json
 import ssl
+import socket
+import threading
+import logging
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 def build_server(address, certfile, keyfile, cafile, crlfile, authorization, identity_lookup):
@@ -15,7 +18,8 @@ def build_server(address, certfile, keyfile, cafile, crlfile, authorization, ide
     context.load_cert_chain(certfile, keyfile)
     context.load_verify_locations(cafile=cafile)
     context.load_verify_locations(cafile=crlfile)
-    context.verify_flags |= ssl.VERIFY_CRL_CHECK_LEAF
+    if context.cert_store_stats().get("crl",0)<1:raise ValueError("Current issuer CRL required")
+    context.verify_flags |= ssl.VERIFY_CRL_CHECK_LEAF | ssl.VERIFY_X509_STRICT
     context.verify_mode = ssl.CERT_REQUIRED
 
     class Handler(BaseHTTPRequestHandler):
@@ -52,6 +56,20 @@ def build_server(address, certfile, keyfile, cafile, crlfile, authorization, ide
 
     class Server(ThreadingHTTPServer):
         daemon_threads = True
+        allow_reuse_address = True
+        address_family=socket.AF_INET6 if ":" in address[0] else socket.AF_INET
+        def __init__(self,*args):
+            self.slots=threading.BoundedSemaphore(32)
+            super().__init__(*args)
+        def process_request(self,request,client_address):
+            if not self.slots.acquire(blocking=False):self.shutdown_request(request);return
+            try:super().process_request(request,client_address)
+            except BaseException:self.slots.release();raise
+        def process_request_thread(self,request,client_address):
+            try:super().process_request_thread(request,client_address)
+            finally:self.slots.release()
+        def handle_error(self,request,client_address):
+            logging.warning("Video grant request terminated")
         def get_request(self):
             sock, addr = self.socket.accept()
             sock.settimeout(5)

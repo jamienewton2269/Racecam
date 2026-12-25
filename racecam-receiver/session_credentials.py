@@ -27,7 +27,7 @@ class GrantStore:
     def digest(token):
         return hashlib.sha256(token.encode("ascii")).hexdigest()
 
-    def issue(self, device, path):
+    def issue(self, device, path, *, not_after=None):
         """Only call after verified certificate and authoritative path assignment."""
         if not isinstance(device, str) or not 1 <= len(device) <= 256:
             raise ValueError("invalid device")
@@ -35,14 +35,17 @@ class GrantStore:
             raise ValueError("invalid path")
         token = secrets.token_urlsafe(32)
         now = int(self.clock())
+        if not_after is not None and (type(not_after) is not int or not_after<=now):
+            raise PermissionError("Authorization lease expired")
+        expires=min(now+self.ttl,not_after) if not_after is not None else now+self.ttl
         with closing(self.connect()) as db, db:
             db.execute("BEGIN IMMEDIATE")
             if db.execute("SELECT 1 FROM video_revoked WHERE device=?", (device,)).fetchone():
                 raise PermissionError("revoked device")
             db.execute("DELETE FROM video_grants WHERE expires<=?", (now,))
             db.execute("INSERT INTO video_grants VALUES (?,?,?,?)",
-                       (self.digest(token), device, path, now+self.ttl))
-        return {"credential": token, "path": path, "expires": now+self.ttl}
+                       (self.digest(token), device, path, expires))
+        return {"credential": token, "path": path, "expires": expires}
 
     def authorized_device(self, token, path, action, protocol):
         if action != "publish" or protocol != "srt":

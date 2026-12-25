@@ -1,32 +1,60 @@
-"""Compose video authorization listeners with shared state.
-Manager identity and assignment lookups are injected; no local identity fallback.
+"""Compose the encrypted video-only receiver with a trusted manager runtime.
+Manager identity and immutable path assignment lookups are injected.
 """
 from contextlib import ExitStack
-from threading import Thread
+from threading import Thread,Event
+import logging
 from session_credentials import GrantStore
-from video_authorization import VideoAuthorization
+from encrypted_video import PathCryptoPolicy,EncryptedVideoAuthorization
+from control_policy import ControlPolicy
+from srt_disconnect import LocalSRTControl,revoke_assigned_device
 from mtls_endpoint import build_server
 from mediamtx_auth import build_callback
 from obs_read_policy import OBSReadPolicy
 
-def serve(*, database, address, certfile, keyfile, cafile, crlfile,
-          identity_lookup, assignment_lookup, callback_port=8790,
-          obs_addresses=(), obs_paths=()):
-    read_policy = None
-    if obs_addresses or obs_paths:
-        read_policy = OBSReadPolicy(obs_addresses, obs_paths)
-    grants = GrantStore(database)
-    authorization = VideoAuthorization(grants, assignment_lookup)
+class VideoRuntime:
+    def __init__(self,*,database,assignment_lookup,path_passphrases,control_secret,control_port,lease_lookup=None,revocation_path_lookup=None):
+        if (lease_lookup is None)!=(revocation_path_lookup is None):raise ValueError("Lease and enforcement lookup must be paired")
+        self.grants=GrantStore(database);self.assignment_lookup=assignment_lookup
+        self.revocation_path_lookup=revocation_path_lookup or assignment_lookup
+        self.crypto=PathCryptoPolicy(path_passphrases)
+        if control_secret in path_passphrases.values():raise ValueError("Use a separate control credential")
+        self.control_policy=ControlPolicy(control_secret)
+        self.control=LocalSRTControl(control_port,control_secret)
+        self.authorization=EncryptedVideoAuthorization(self.grants,assignment_lookup,self.crypto,lease_lookup)
+    def revoke_device(self,verified_device):
+        # Trusted manager revocation worker only; no public request can call this.
+        return revoke_assigned_device(self.grants,self.revocation_path_lookup,verified_device,self.control)
+
+def serve(*,runtime,address,certfile,keyfile,cafile,crlfile,identity_lookup,callback_port=8790,
+          obs_addresses=(),obs_paths=(),enforcement=None,layout_check=None):
+    if not isinstance(runtime,VideoRuntime):raise ValueError("Explicit encrypted video runtime required")
+    read_policy = OBSReadPolicy(obs_addresses,obs_paths) if obs_addresses or obs_paths else None
     with ExitStack() as stack:
-        public = build_server(address, certfile, keyfile, cafile, crlfile,
-                              authorization, identity_lookup)
-        stack.callback(public.server_close)
-        local = build_callback(authorization, callback_port, read_policy=read_policy)
+        local=build_callback(runtime.authorization,callback_port,read_policy=read_policy,control_policy=runtime.control_policy)
         stack.callback(local.server_close)
-        worker = Thread(target=local.serve_forever, daemon=True)
+        worker=Thread(target=local.serve_forever,daemon=True)
         worker.start()
         def stop_local():
-            local.shutdown()
-            worker.join()
+            local.shutdown();worker.join()
         stack.callback(stop_local)
+        # Start the public grant endpoint only after actual MediaMTX configuration is verified.
+        runtime.control.verify_receiver(f"http://127.0.0.1:{local.server_port}/api/mediamtx/auth",runtime.crypto.mediamtx_paths())
+        if layout_check is not None:
+            layout_check(runtime.control)
+        if enforcement is not None:
+            # Fail startup if the initial enforcement pass cannot be verified.
+            enforcement()
+            stopped=Event()
+            def watch():
+                while not stopped.wait(1):
+                    try:enforcement()
+                    except Exception:
+                        # No claim of quiescence; keep retrying on the local API.
+                        logging.warning("Video lease enforcement failed; retrying")
+            monitor=Thread(target=watch,daemon=True);monitor.start()
+            def stop_monitor():stopped.set();monitor.join(5)
+            stack.callback(stop_monitor)
+        public=build_server(address,certfile,keyfile,cafile,crlfile,runtime.authorization,identity_lookup)
+        stack.callback(public.server_close)
         public.serve_forever()
