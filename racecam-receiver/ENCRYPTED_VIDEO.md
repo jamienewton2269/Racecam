@@ -128,3 +128,50 @@ approved public results / tracking / notice destinations, media standby
 failover and race endurance/rollback. Do not merge or activate solely on these
 isolated field passes. Full RaceDay 228 and Handicap 48 regression baseline
 remains separate from these new physical tests.
+
+## 25 December follow-up — actual video receiver standby and marine input
+
+Racecam candidate commit 3c2e277266370e6b31996e7bc5f7a6c65a3667df adds one-active-session
+video failover with fresh mTLS grant, new encoder/muxer per receiver, bounded
+backoff and sticky healthy standby. Trust, identity, grant denial, bad scope,
+revocation and local camera errors are terminal, not an alternate path to
+bypass a security decision. Native library and Android test-only APK built.
+[Native CI](https://github.com/jamienewton2269/Racecam/actions/runs/51788454618)
+verified actual primary SRT listener closing after 30 decoded synthetic frames,
+then fresh encrypted standby connection delivering another 30 frames. Policy
+checks cover close-before-open, sticky standby, security/local error,
+repeated outage backoff and cancellation. Separate physical A71 standby test
+still required; earlier physical single receiver/OBS pass remains valid.
+
+Actual cross-host receiver acceptance: CT270 Node B primary, CT274 Node A
+standby; independent temporary MediaMTX v1.21.3 listeners, exact source
+9263bc157aedba69998478894b66a1f1dca4390a, standby release binary SHA-256
+matched the existing CT270 binary. Both served mTLS grant HTTPS with a
+separately generated temporary CA/CRL, exact synthetic client certificate
+fingerprint, same authorized path and independently generated SRT passphrases
+and grants. VM271 synthetic FFmpeg client obtained its primary grant and
+30 independently decoded frames. Stopped only the temporary primary MediaMTX;
+actual FFmpeg publisher exited nonzero following the receiver disconnect.
+Client obtained a fresh mTLS standby grant, verified separate key/token, and
+30 frames decoded on Node A. Restored only temporary primary while the same
+standby publisher remained connected; another 30 frames decoded without
+forced failback. No recording, broadcast or real footage. All lab processes,
+credentials and temporary binary/source removed. CT270 original MediaMTX
+active; CT274 operational MQTT state unchanged. This tests actual independent
+Proxmox receiver separation and synthetic cross-host outage, while native
+worker CI separately tests the real native transport transition.
+
+Marine input: explicit device GPS, NMEA RMC+matching GST uncertainty, or
+source-pinned Signal K own-vessel timestamped position + commissioned
+metre-accuracy extension. No fabricated accuracy from HDOP, cross-vessel/other
+source mixing or silent GPS fallback. Bounded read-only TCP over isolated
+approved onboard private network. Qualified marine fixes enter the existing
+persistent outbox and receipt protocol; physical test-only local capture
+never transmits real fixes. [Marine CI](https://github.com/jamienewton2269/Racecam/actions/runs/51789026383)
+passed 31 parser and actual isolated TCP checks, Android compile and signed
+APK; [native re-build](https://github.com/jamienewton2269/Racecam/actions/runs/51789026556)
+passed. ONELIFE historical names unresolved on Proxmox; actual Raspberry Pi
+endpoint and source-specific metre-accuracy schema still needed. The physical
+marine test has not yet been performed. Production JCM root recovery,
+commissioned source and grants, officer/signal, approved publishing locations
+and operational endurance remain release gates.
