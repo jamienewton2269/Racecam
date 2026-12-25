@@ -209,7 +209,7 @@ source data or image/video file used.
   was caused solely by lease expiry.
 - Signed revision 3 revoked one device; its new grant returned 403 and its
   existing publisher disconnected. The unaffected device received another
-  fresh grant and **the same active standby stream** decoded another 15 frames.
+  fresh grant and **the same active unaffected stream** decoded another 15 frames.
 - All temporary processes, listeners, local cache, manager signer, CA and client
   keys/test directories removed. CT273 original Mosquitto and CT270 original
   MediaMTX remained active; CT274 operational broker remained inactive.
