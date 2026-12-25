@@ -40,8 +40,16 @@ commonName=supplied
 [server]
 subjectAltName=DNS:localhost
 extendedKeyUsage=serverAuth
+basicConstraints=critical,CA:FALSE
+keyUsage=critical,digitalSignature,keyEncipherment
+subjectKeyIdentifier=hash
+authorityKeyIdentifier=keyid,issuer
 [client]
 extendedKeyUsage=clientAuth
+basicConstraints=critical,CA:FALSE
+keyUsage=critical,digitalSignature
+subjectKeyIdentifier=hash
+authorityKeyIdentifier=keyid,issuer
 """)
         openssl("req","-x509","-newkey","rsa:2048","-nodes","-days","2",
                 "-subj","/CN=Disposable RaceCam Test CA","-keyout","ca.key",

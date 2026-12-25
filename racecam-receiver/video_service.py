@@ -27,7 +27,7 @@ class VideoRuntime:
         return revoke_assigned_device(self.grants,self.revocation_path_lookup,verified_device,self.control)
 
 def serve(*,runtime,address,certfile,keyfile,cafile,crlfile,identity_lookup,callback_port=8790,
-          obs_addresses=(),obs_paths=(),enforcement=None):
+          obs_addresses=(),obs_paths=(),enforcement=None,layout_check=None):
     if not isinstance(runtime,VideoRuntime):raise ValueError("Explicit encrypted video runtime required")
     read_policy = OBSReadPolicy(obs_addresses,obs_paths) if obs_addresses or obs_paths else None
     with ExitStack() as stack:
@@ -40,6 +40,8 @@ def serve(*,runtime,address,certfile,keyfile,cafile,crlfile,identity_lookup,call
         stack.callback(stop_local)
         # Start the public grant endpoint only after actual MediaMTX configuration is verified.
         runtime.control.verify_receiver(f"http://127.0.0.1:{local.server_port}/api/mediamtx/auth",runtime.crypto.mediamtx_paths())
+        if layout_check is not None:
+            layout_check(runtime.control)
         if enforcement is not None:
             # Fail startup if the initial enforcement pass cannot be verified.
             enforcement()
