@@ -10,6 +10,7 @@ import android.os.SystemClock;
 public final class BrokerWorker implements Runnable, AutoCloseable {
     public enum State { STOPPED, CONNECTING, PRIMARY, SECONDARY, OFFLINE, SECURITY_ERROR }
     private final EventOutbox outbox;
+    private final boolean lab;
     private final String[] hosts;
     private final String clientId;
     private final PrivateKey key;
@@ -21,10 +22,19 @@ public final class BrokerWorker implements Runnable, AutoCloseable {
     private boolean started;
     public BrokerWorker(EventOutbox outbox,String primary,String secondary,String clientId,
             PrivateKey key,X509Certificate[] chain,Set<X509Certificate> roots){
+        this(outbox,primary,secondary,clientId,key,chain,roots,false);
+    }
+    /** No arbitrary port or insecure protocol override; fixed isolated lab port only. */
+    public static BrokerWorker forIsolatedAcceptance(EventOutbox outbox,String primary,String secondary,String clientId,
+            PrivateKey key,X509Certificate[] chain,Set<X509Certificate> roots){
+        return new BrokerWorker(outbox,primary,secondary,clientId,key,chain,roots,true);
+    }
+    private BrokerWorker(EventOutbox outbox,String primary,String secondary,String clientId,
+            PrivateKey key,X509Certificate[] chain,Set<X509Certificate> roots,boolean lab){
         if(outbox==null || primary==null || secondary==null || primary.equalsIgnoreCase(secondary)
             || key==null || chain==null || roots==null || roots.isEmpty())
             throw new IllegalArgumentException("Incomplete broker configuration");
-        this.outbox=outbox;hosts=new String[]{primary,secondary};this.clientId=clientId;
+        this.lab=lab;this.outbox=outbox;hosts=new String[]{primary,secondary};this.clientId=clientId;
         this.key=key;this.chain=chain.clone();this.roots=new HashSet<>(roots);
     }
     public State state(){return state;}
@@ -44,7 +54,7 @@ public final class BrokerWorker implements Runnable, AutoCloseable {
             while(!stopped){
                 try{
                     state=State.CONNECTING;
-                    active=MqttPublisher.connect(hosts[index],clientId,key,chain,roots);
+                    active=lab?MqttPublisher.connectForLab(hosts[index],clientId,key,chain,roots):MqttPublisher.connect(hosts[index],clientId,key,chain,roots);
                     if(stopped)break;
                     state=index==0?State.PRIMARY:State.SECONDARY;
                     long connected=SystemClock.elapsedRealtime(),lastPing=connected;

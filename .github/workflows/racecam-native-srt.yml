@@ -1,0 +1,121 @@
+name: Racecam native encrypted video
+on:
+  push:
+    paths: ['android/video/**', '.github/workflows/racecam-native-srt.yml']
+  pull_request:
+    paths: ['android/video/**', '.github/workflows/racecam-native-srt.yml']
+permissions:
+  contents: read
+jobs:
+  encrypted-host:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - run: sudo apt-get update && sudo apt-get install -y ffmpeg libssl-dev cmake
+      - name: Build pinned SRT and JNI
+        run: RACECAM_SRT_BUILD_DIR="$RUNNER_TEMP/native" bash android/video/native/build.sh host
+      - name: Decode actual encrypted SRT MPEG-TS
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/native"
+          src="$GITHUB_WORKSPACE/android/video"
+          javac -d classes $(find "$src/src" "$src/tests" -name '*.java') "$GITHUB_WORKSPACE/android/telemetry/src/org/sailinguk/racecam/security/MqttTlsConnection.java"
+          java -cp classes org.sailinguk.racecam.video.VideoGrantClientTest
+          java -cp classes org.sailinguk.racecam.video.VideoFailoverWorkerTest
+          ffmpeg -hide_banner -loglevel error -f lavfi -i testsrc2=size=160x90:rate=15 -frames:v 30 -c:v libx264 -preset ultrafast -tune zerolatency -g 10 -keyint_min 10 -sc_threshold 0 -x264-params aud=1:repeat-headers=1 -f h264 fixture.h264
+          java -cp classes org.sailinguk.racecam.video.MpegTsMuxerTest fixture.h264 annex.ts lengths.ts
+          key=$(printf 'A%.0s' {1..43}); bad=$(printf 'B%.0s' {1..43})
+          trap 'jobs -pr | xargs -r kill; wait || true' EXIT
+          timeout 25 ffmpeg -nostdin -hide_banner -loglevel error -i "srt://127.0.0.1:18990?mode=listener&passphrase=$key&pbkeylen=32&latency=120000" -frames:v 30 -f framemd5 decoded.md5 >receiver.log 2>&1 &
+          receiver=$!
+          sleep 1
+          java -Djava.library.path=. -cp classes org.sailinguk.racecam.video.NativeSrtPublisherTest 18990 "$key" annex.ts
+          wait "$receiver" || { cat receiver.log; exit 1; }
+          count=$(grep -c '^0,' decoded.md5 || true)
+          echo "Encrypted native sender decoded frames: $count"
+          test "$count" -eq 30
+          timeout 12 ffmpeg -nostdin -hide_banner -loglevel error -i "srt://127.0.0.1:18991?mode=listener&passphrase=$key&pbkeylen=32&latency=120000" -f null - >reject.log 2>&1 &
+          sleep 1
+          java -Djava.library.path=. -cp classes org.sailinguk.racecam.video.NativeSrtPublisherTest 18991 "$bad" reject
+          standby=$(printf 'C%.0s' {1..43})
+          timeout 50 ffmpeg -nostdin -hide_banner -loglevel error -i "srt://127.0.0.1:18992?mode=listener&passphrase=$key&pbkeylen=32&latency=120000" -frames:v 30 -f framemd5 primary.md5 >primary.log 2>&1 &
+          primary=$!
+          timeout 50 ffmpeg -nostdin -hide_banner -loglevel error -i "srt://127.0.0.1:18993?mode=listener&passphrase=$standby&pbkeylen=32&latency=120000" -frames:v 30 -f framemd5 standby.md5 >standby.log 2>&1 &
+          secondary=$!
+          sleep 1
+          timeout 45 java -Djava.library.path=. -cp classes org.sailinguk.racecam.video.NativeVideoFailoverTest annex.ts "$key" "$standby"
+          wait "$primary" || { cat primary.log; exit 1; }
+          wait "$secondary" || { cat standby.log; exit 1; }
+          echo "Actual failover decoded primary=$(grep -c '^0,' primary.md5) standby=$(grep -c '^0,' standby.md5)"
+          test "$(grep -c '^0,' primary.md5)" -eq 30
+          test "$(grep -c '^0,' standby.md5)" -eq 30
+  arm64-android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build pinned arm64 Android native library
+        run: |
+          set -euo pipefail
+          SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+          test -n "$SDK"
+          if [[ ! -f "$SDK/ndk/27.3.13750724/source.properties" ]]; then
+            SDKMANAGER=$(find "$SDK/cmdline-tools" -path '*/bin/sdkmanager' -type f | sort -V | tail -1)
+            test -x "$SDKMANAGER"
+            yes | "$SDKMANAGER" --licenses >/dev/null || true
+            "$SDKMANAGER" 'ndk;27.3.13750724'
+          fi
+          test -f "$SDK/platforms/android-35/android.jar"
+          mkdir -p "$RUNNER_TEMP/android-classes"
+          javac -source 8 -target 8 -cp "$SDK/platforms/android-35/android.jar" -d "$RUNNER_TEMP/android-classes" $(find android/video/src android/video/android-src -name '*.java') android/telemetry/src/org/sailinguk/racecam/security/MqttTlsConnection.java
+          ANDROID_NDK_ROOT="$SDK/ndk/27.3.13750724" RACECAM_SRT_BUILD_DIR="$RUNNER_TEMP/native" bash android/video/native/build.sh android
+      - name: Package and sign disposable native A71 video test APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+          PLATFORM="$SDK/platforms/android-35/android.jar"
+          BT="$SDK/build-tools/35.0.0"
+          mkdir -p "$RUNNER_TEMP/native-apk/dex" "$RUNNER_TEMP/native-apk/lib/arm64-v8a"
+          cd "$RUNNER_TEMP/native-apk"
+          curl --fail --silent --show-error --location https://repo.maven.apache.org/maven2/org/bouncycastle/bcprov-jdk18on/1.87/bcprov-jdk18on-1.87.jar -o bcprov.jar
+          echo '12d2d3dd82a9ec15e92ec7c7943ee64f6097c6dc12c07e984f1693b77565b9aa  bcprov.jar' | sha256sum -c -
+          SRC="$GITHUB_WORKSPACE/android/telemetry"
+          VIDEO="$GITHUB_WORKSPACE/android/video"
+          javac -source 8 -target 8 -cp "$PLATFORM:$RUNNER_TEMP/android-classes:bcprov.jar" -d "$RUNNER_TEMP/android-classes" \
+            "$SRC"/src/org/sailinguk/racecam/security/{DeviceIdentity,JcmCertificateResponse,IssuedCertificateValidator}.java \
+            "$SRC"/src/org/sailinguk/racecam/telemetry/{EventOutbox,MqttV5Wire,ReceiptIdentity,MqttPublisher,BrokerWorker,GpsCapture,MarineFix,Nmea0183Position,SignalKPosition,MarineLineCapture,PositionProducer}.java \
+            "$SRC"/tests/physical-a71/{MainActivity,HardwareCameraProbe}.java "$VIDEO/acceptance/VideoAcceptanceActivity.java"
+          jar cf compiled.jar -C "$RUNNER_TEMP/android-classes" .
+          "$BT/d8" --lib "$PLATFORM" --min-api 26 --output dex compiled.jar bcprov.jar
+          "$BT/aapt" package -f -M "$VIDEO/acceptance/AndroidManifest.xml" -I "$PLATFORM" -F unsigned.apk
+          (cd dex; "$BT/aapt" add ../unsigned.apk classes*.dex)
+          cp "$RUNNER_TEMP/native/libracecam_srt.so" lib/arm64-v8a/
+          zip -0 unsigned.apk lib/arm64-v8a/libracecam_srt.so
+          "$BT/zipalign" -P 16 -f 4 unsigned.apk aligned.apk
+          keytool -genkeypair -keystore "$RUNNER_TEMP/native-test.keystore" -storepass android -keypass android -alias test -keyalg RSA -keysize 2048 -validity 2 -dname 'CN=RaceCam native disposable physical acceptance'
+          "$BT/apksigner" sign --ks "$RUNNER_TEMP/native-test.keystore" --ks-key-alias test --ks-pass pass:android --key-pass pass:android --out Racecam-native-acceptance.apk aligned.apk
+          "$BT/apksigner" verify --verbose Racecam-native-acceptance.apk
+          sha256sum Racecam-native-acceptance.apk > Racecam-native-acceptance.sha256
+          rm -f "$RUNNER_TEMP/native-test.keystore"
+      - name: Retain native test APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: racecam-native-a71-acceptance-test-only
+          path: |
+            ${{ runner.temp }}/native-apk/Racecam-native-acceptance.apk
+            ${{ runner.temp }}/native-apk/Racecam-native-acceptance.sha256
+          if-no-files-found: error
+          retention-days: 7
+      - name: Retain native acceptance library
+        uses: actions/upload-artifact@v4
+        with:
+          name: racecam-srt-arm64-v8a
+          path: ${{ runner.temp }}/native/libracecam_srt.so
+          if-no-files-found: error

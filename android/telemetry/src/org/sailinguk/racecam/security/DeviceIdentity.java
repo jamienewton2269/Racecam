@@ -32,12 +32,26 @@ public final class DeviceIdentity {
             generator.initialize(new KeyGenParameterSpec.Builder(alias,
                 KeyProperties.PURPOSE_SIGN | KeyProperties.PURPOSE_VERIFY)
                 .setAlgorithmParameterSpec(new ECGenParameterSpec("secp256r1"))
-                .setDigests(KeyProperties.DIGEST_SHA256)
+                // Android Conscrypt signs pre-hashed TLS handshake data with NONEwithECDSA.
+                // SHA-256 remains required for CSR and application proof-of-possession.
+                .setDigests(KeyProperties.DIGEST_SHA256, KeyProperties.DIGEST_NONE)
                 .setUserAuthenticationRequired(false)
                 .build());
             generator.generateKeyPair();
         }
+        requireTlsSigning(signingKey());
         return store().getCertificate(alias).getPublicKey();
+    }
+    /**
+     * Existing SHA-256-only keys cannot change their hardware authorization.
+     * Never delete or replace them implicitly: operator-managed re-enrolment
+     * must use a new identity alias and revoke the prior certificate.
+     */
+    private static void requireTlsSigning(PrivateKey key) throws Exception {
+        KeyInfo info = KeyFactory.getInstance("EC", "AndroidKeyStore").getKeySpec(key, KeyInfo.class);
+        java.util.List<String> digests = java.util.Arrays.asList(info.getDigests());
+        if (!digests.contains(KeyProperties.DIGEST_SHA256) || !digests.contains(KeyProperties.DIGEST_NONE))
+            throw new SecurityException("Existing device key cannot sign TLS; explicit re-enrolment with a new identity is required");
     }
     /** Read an existing identity without generating a replacement during validation. */
     public synchronized PublicKey existingPublicKey() throws Exception {
@@ -59,6 +73,7 @@ public final class DeviceIdentity {
     public synchronized void installIssuedCertificate(String response, String expectedDevice,
             java.util.Set<java.security.cert.X509Certificate> anchors) throws Exception {
         PrivateKey key=signingKey(); // fail if original identity is missing
+        requireTlsSigning(key);
         boolean hardwareBefore=isHardwareBacked();
         java.security.cert.X509Certificate[] chain=JcmCertificateResponse.validate(
             response,this,expectedDevice,anchors,java.time.Instant.now());
@@ -86,6 +101,7 @@ public final class DeviceIdentity {
         if(expectedDevice==null || !expectedDevice.matches("[A-Za-z0-9_-]{1,128}"))
             throw new SecurityException("Invalid assigned device");
         PrivateKey key=signingKey();
+        requireTlsSigning(key);
         java.security.cert.Certificate[] stored=store().getCertificateChain(alias);
         if(stored==null || stored.length<2 || stored.length>8)
             throw new SecurityException("Missing issued certificate chain");
