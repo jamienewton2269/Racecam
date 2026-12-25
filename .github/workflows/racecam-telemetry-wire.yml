@@ -25,6 +25,16 @@ jobs:
           mkdir -p build/wire
           javac --release 8 -d build/wire android/telemetry/src/org/sailinguk/racecam/telemetry/MqttV5Wire.java android/telemetry/src/org/sailinguk/racecam/telemetry/ReceiptIdentity.java android/telemetry/tests/wire/MqttV5WireTest.java
           java -cp build/wire org.sailinguk.racecam.telemetry.MqttV5WireTest
+      - name: Marine input parser and actual local TCP acceptance
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl -fsSL https://repo.maven.apache.org/maven2/org/json/json/20240303/json-20240303.jar -o build/json.jar
+          echo '3cf6cd6892e32e2b4c1c39e0f52f5248a2f5b37646fdfbb79a66b46b618414ed  build/json.jar' | sha256sum -c -
+          T=android/telemetry/src/org/sailinguk/racecam/telemetry
+          mkdir -p build/marine
+          javac --release 8 -cp build/json.jar -d build/marine "$T"/{MarineFix,Nmea0183Position,SignalKPosition,MarineLineCapture}.java android/telemetry/tests/wire/MarineInputTest.java
+          java -cp build/marine:build/json.jar org.sailinguk.racecam.telemetry.MarineInputTest
       - name: Compile real Android outbox, TLS and publisher
         shell: bash
         run: |
@@ -41,6 +51,10 @@ jobs:
             android/telemetry/src/org/sailinguk/racecam/telemetry/MqttPublisher.java \
             android/telemetry/src/org/sailinguk/racecam/telemetry/BrokerWorker.java \
             android/telemetry/src/org/sailinguk/racecam/telemetry/GpsCapture.java \
+            android/telemetry/src/org/sailinguk/racecam/telemetry/MarineFix.java \
+            android/telemetry/src/org/sailinguk/racecam/telemetry/Nmea0183Position.java \
+            android/telemetry/src/org/sailinguk/racecam/telemetry/SignalKPosition.java \
+            android/telemetry/src/org/sailinguk/racecam/telemetry/MarineLineCapture.java \
             android/telemetry/src/org/sailinguk/racecam/telemetry/PositionProducer.java
       - name: Compile physical A71 identity and acceptance harness
         shell: bash

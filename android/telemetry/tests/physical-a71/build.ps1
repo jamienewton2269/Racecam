@@ -12,7 +12,7 @@ function Check {if($LASTEXITCODE){throw "Build command failed ($LASTEXITCODE)"}}
 Push-Location $d
 try {
  New-Item -ItemType Directory classes,dex | Out-Null
- & javac -source 8 -target 8 -cp "$platform;$d\bcprov.jar" -d classes "$PSScriptRoot\MainActivity.java" "$PSScriptRoot\HardwareCameraProbe.java" "$base\security\MqttTlsConnection.java" "$base\security\DeviceIdentity.java" "$base\security\JcmCertificateResponse.java" "$base\security\IssuedCertificateValidator.java" "$base\telemetry\EventOutbox.java" "$base\telemetry\MqttPublisher.java" "$base\telemetry\MqttV5Wire.java" "$base\telemetry\ReceiptIdentity.java" "$base\telemetry\BrokerWorker.java" "$base\telemetry\GpsCapture.java" "$base\telemetry\PositionProducer.java"; Check
+ & javac -source 8 -target 8 -cp "$platform;$d\bcprov.jar" -d classes "$PSScriptRoot\MainActivity.java" "$PSScriptRoot\HardwareCameraProbe.java" "$base\security\MqttTlsConnection.java" "$base\security\DeviceIdentity.java" "$base\security\JcmCertificateResponse.java" "$base\security\IssuedCertificateValidator.java" "$base\telemetry\EventOutbox.java" "$base\telemetry\MqttPublisher.java" "$base\telemetry\MqttV5Wire.java" "$base\telemetry\ReceiptIdentity.java" "$base\telemetry\BrokerWorker.java" "$base\telemetry\GpsCapture.java" "$base\telemetry\MarineFix.java" "$base\telemetry\Nmea0183Position.java" "$base\telemetry\SignalKPosition.java" "$base\telemetry\MarineLineCapture.java" "$base\telemetry\PositionProducer.java"; Check
  & jar cf compiled.jar -C classes .; Check
  & "$bt\d8.bat" --lib $platform --min-api 26 --output dex compiled.jar bcprov.jar; Check
  & "$bt\aapt.exe" package -f -M "$PSScriptRoot\AndroidManifest.xml" -I $platform -F unsigned.apk; Check

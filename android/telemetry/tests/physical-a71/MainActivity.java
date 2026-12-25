@@ -21,6 +21,10 @@ import org.sailinguk.racecam.telemetry.MqttPublisher;
 import org.sailinguk.racecam.telemetry.BrokerWorker;
 import org.sailinguk.racecam.telemetry.GpsCapture;
 import org.sailinguk.racecam.telemetry.PositionProducer;
+import org.sailinguk.racecam.telemetry.MarineFix;
+import org.sailinguk.racecam.telemetry.Nmea0183Position;
+import org.sailinguk.racecam.telemetry.SignalKPosition;
+import org.sailinguk.racecam.telemetry.MarineLineCapture;
 
 public final class MainActivity extends Activity {
   static final String ALIAS="racecam.identity.a71-tls-v2";
@@ -44,6 +48,8 @@ public final class MainActivity extends Activity {
       try {
         if("gps".equals(mode)){
           result=gpsProbe();
+        }else if("marine".equals(mode)){
+          result=marineProbe();
         }else if("camera".equals(mode)){
           result=HardwareCameraProbe.run(this);
         }else if("failover".equals(mode)){
@@ -102,6 +108,29 @@ public final class MainActivity extends Activity {
       try{write("result.txt",result);}catch(Exception ignored){}
       final String shown=result;runOnUiThread(()->v.setText(shown));
     });runner.start();
+  }
+  private String marineProbe()throws Exception{
+    String selected=getIntent().getStringExtra("source"),host=getIntent().getStringExtra("host");
+    int port=getIntent().getIntExtra("port",0);
+    if(!getIntent().getBooleanExtra("isolated",false))throw new SecurityException("Explicit isolated marine probe required");
+    MarineFix.Decoder decoder;
+    if("nmea".equals(selected))decoder=new Nmea0183Position(getIntent().getStringExtra("talker"));
+    else if("signalk".equals(selected))decoder=new SignalKPosition(getIntent().getStringExtra("context"),
+         getIntent().getStringExtra("source-id"),getIntent().getStringExtra("accuracy-path"));
+    else throw new IllegalArgumentException("Explicit marine source required");
+    CountDownLatch stored=new CountDownLatch(1);
+    AtomicReference<String> state=new AtomicReference<>("WAITING");
+    // Separate local-only scope; never pass marine fixture data to the MQTT worker.
+    try(EventOutbox box=new EventOutbox(this,"marine-test","marine-acq","d1")){
+      PositionProducer producer=new PositionProducer(box,"marine-test","marine-acq","d1",decoder.source());
+      long before=box.count();
+      try(MarineLineCapture capture=new MarineLineCapture(host,port,decoder,fix->{producer.captureMarine(fix);stored.countDown();},state::set)){
+        capture.start();
+        if(!stored.await(45,TimeUnit.SECONDS))return "NO_QUALIFIED_FIX "+state.get();
+      }
+      if(box.count()<=before)throw new IllegalStateException("Marine event not stored");
+      return "PASS selected marine GNSS source persisted locally; new count="+(box.count()-before)+"; no coordinates read or transmitted";
+    }
   }
   private String gpsProbe()throws Exception{
     CountDownLatch stored=new CountDownLatch(1);
