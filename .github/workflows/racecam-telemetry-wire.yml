@@ -25,6 +25,11 @@ jobs:
           mkdir -p build/wire
           javac --release 8 -d build/wire android/telemetry/src/org/sailinguk/racecam/telemetry/MqttV5Wire.java android/telemetry/src/org/sailinguk/racecam/telemetry/ReceiptIdentity.java android/telemetry/tests/wire/MqttV5WireTest.java
           java -cp build/wire org.sailinguk.racecam.telemetry.MqttV5WireTest
+      - name: RaceDay signed QR import boundary
+        run: |
+          mkdir -p build/commissioning
+          javac --release 8 -d build/commissioning android/telemetry/src/org/sailinguk/racecam/security/CommissioningInvitation.java android/telemetry/tests/wire/CommissioningInvitationTest.java
+          java -cp build/commissioning org.sailinguk.racecam.security.CommissioningInvitationTest
       - name: Marine input parser and actual local TCP acceptance
         shell: bash
         run: |
@@ -44,6 +49,7 @@ jobs:
           test -f "$PLATFORM"
           mkdir -p build/android
           javac -source 8 -target 8 -cp "$PLATFORM" -d build/android \
+            android/telemetry/src/org/sailinguk/racecam/security/CommissioningInvitation.java \
             android/telemetry/src/org/sailinguk/racecam/security/MqttTlsConnection.java \
             android/telemetry/src/org/sailinguk/racecam/telemetry/EventOutbox.java \
             android/telemetry/src/org/sailinguk/racecam/telemetry/MqttV5Wire.java \
