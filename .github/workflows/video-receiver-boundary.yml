@@ -1,0 +1,70 @@
+name: Video receiver boundary
+on:
+  push:
+    branches: [architecture/video-only-receiver-20261119]
+  pull_request:
+    paths:
+      - 'racecam-receiver/install-loopback.sh'
+      - 'racecam-receiver/test_video_only_installer.py'
+      - 'racecam-receiver/session_credentials.py'
+      - 'racecam-receiver/video_authorization.py'
+      - 'racecam-receiver/mtls_endpoint.py'
+      - 'racecam-receiver/test_session_credentials.py'
+      - 'racecam-receiver/test_video_authorization.py'
+      - 'racecam-receiver/mediamtx_auth.py'
+      - 'racecam-receiver/test_mediamtx_auth.py'
+      - 'racecam-receiver/video_service.py'
+      - 'racecam-receiver/obs_read_policy.py'
+      - 'racecam-receiver/test_obs_read_policy.py'
+      - 'racecam-receiver/test_srt_video_feed.sh'
+      - 'racecam-receiver/test_mtls_endpoint.py'
+      - 'racecam-receiver/test_mediamtx_live.py'
+      - '.github/workflows/video-receiver-boundary.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  boundary:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Enforce video-only installer
+        run: python3 -m unittest discover -s racecam-receiver -p 'test_video_only_installer.py' -v
+      - name: Check installer syntax
+        run: sh -n racecam-receiver/install-loopback.sh
+
+      - name: Test temporary grants
+        run: python3 -m unittest discover -s racecam-receiver -p 'test_session_credentials.py' -v
+      - name: Test video authorization
+        run: python3 -m unittest discover -s racecam-receiver -p 'test_video_authorization.py' -v
+      - name: Compile TLS endpoint
+        run: python3 -m py_compile racecam-receiver/mtls_endpoint.py
+
+      - name: Test MediaMTX callback
+        run: python3 -m unittest discover -s racecam-receiver -p 'test_mediamtx_auth.py' -v
+      - name: Compile unified service
+        run: python3 -m py_compile racecam-receiver/video_service.py
+
+      - name: Test restricted OBS playback
+        run: python3 -m unittest discover -s racecam-receiver -p 'test_obs_read_policy.py' -v
+      - name: Check synthetic feed script
+        run: bash -n racecam-receiver/test_srt_video_feed.sh
+
+      - name: Test real mutual TLS certificate handshakes
+        run: python3 -m unittest discover -s racecam-receiver -p 'test_mtls_endpoint.py' -v
+
+      - name: Install isolated media test dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
+          mkdir -p "$RUNNER_TEMP/mediamtx"
+          gh release download v1.21.3 --repo bluenviron/mediamtx --pattern mediamtx_v1.21.3_linux_amd64.tar.gz --dir "$RUNNER_TEMP/mediamtx"
+          tar -xzf "$RUNNER_TEMP/mediamtx/mediamtx_v1.21.3_linux_amd64.tar.gz" -C "$RUNNER_TEMP/mediamtx"
+          echo "$RUNNER_TEMP/mediamtx" >> "$GITHUB_PATH"
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - name: Decode native SRT video through MediaMTX
+        env:
+          RACECAM_LIVE_TEST: '1'
+        run: python3 -m unittest discover -s racecam-receiver -p 'test_mediamtx_live.py' -v
