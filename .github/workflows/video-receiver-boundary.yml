@@ -23,6 +23,7 @@ on:
       - 'racecam-receiver/control_policy.py'
       - 'racecam-receiver/srt_disconnect.py'
       - 'racecam-receiver/test_encrypted_video.py'
+      - 'racecam-receiver/test_issuer_video.py'
       - '.github/workflows/video-receiver-boundary.yml'
   workflow_dispatch:
 permissions:
@@ -49,6 +50,8 @@ jobs:
         run: python3 -m unittest discover -s racecam-receiver -p 'test_mediamtx_auth.py' -v
       - name: Test encrypted path and control policy
         run: python3 -m unittest discover -s racecam-receiver -p 'test_encrypted_video.py' -v
+      - name: Test independent issuer policy video gate
+        run: python3 -m unittest discover -s racecam-receiver -p 'test_issuer_video.py' -v
       - name: Compile unified service
         run: python3 -m py_compile racecam-receiver/video_service.py
 
